@@ -1,6 +1,6 @@
 # Basketball
 
-A basketball plugin for **LushMC**, built for **Folia 26.1.2** (Minecraft 26.1.x) and Java 25.
+A basketball plugin built for **Folia 26.1.2** (Minecraft 26.1.x) and Java 25.
 
 Everything is written against Folia's regionised threading model, not just "works on Paper": there
 is no `BukkitScheduler` use, no cross-region entity access, and no global loop that walks entities.
