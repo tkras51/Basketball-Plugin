@@ -1,0 +1,26 @@
+name: Basketball
+version: '${project.version}'
+main: me.thomas.basketball.Basketball
+api-version: '26.1'
+# Folia refuses to load any plugin that does not declare this.
+folia-supported: true
+author: Thomas
+description: Folia-ready basketball with courts, hoops, teams and timed matches.
+commands:
+  basketball:
+    description: Basketball player and admin commands
+    usage: /basketball help
+    aliases: [bb]
+permissions:
+  basketball.use:
+    description: Shoot the ball and join matches
+    default: true
+  basketball.stats:
+    description: View scoring statistics
+    default: true
+  basketball.give:
+    description: Hand out basketballs with /bb ball
+    default: op
+  basketball.admin:
+    description: Manage courts, hoops, matches and reload the plugin
+    default: op

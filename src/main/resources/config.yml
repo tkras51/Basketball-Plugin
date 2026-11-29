@@ -1,0 +1,36 @@
+# BasketballPlugin
+# Everything here can be reloaded in game with /bb reload.
+
+ball:
+  # Any item material works. MAGMA_CREAM is orange and looks like a basketball.
+  material: MAGMA_CREAM
+  # Velocity multiplier when shooting. Higher means faster and flatter.
+  throw-power: 1.6
+  # Minimum ticks between two shots from the same player (20 ticks = 1 second).
+  cooldown-ticks: 8
+  # Seconds a loose ball survives on the floor before it despawns. 0 keeps it forever.
+  despawn-seconds: 120
+
+hoop:
+  # Radius of the scoring ring, in blocks, measured from the centre.
+  radius: 0.8
+  # How far above the rim a ball may still be and count, in blocks.
+  height: 1.5
+  # Gap between the top of the block it was created on and the rim itself.
+  rim-offset: 0.5
+  points: 2
+  three-point-points: 3
+  # Horizontal distance from the shot to the hoop that counts as a three pointer.
+  three-point-distance: 6.5
+
+match:
+  # Used when /bb start is run without a duration.
+  default-duration-seconds: 300
+  scoreboard-title: 'Basketball'
+
+# Managed automatically by /bb hoop create. Do not edit by hand.
+hoops: []
+
+# Managed automatically by /bb court create.
+courts: {}
+active-court: null
