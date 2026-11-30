@@ -32,6 +32,7 @@ public final class Basketball extends JavaPlugin {
     private MatchManager matches;
     private StatsStore stats;
     private ShotManager shots;
+    private Animations animations;
     private HoopVisuals visuals;
 
     @Override
@@ -45,6 +46,7 @@ public final class Basketball extends JavaPlugin {
         stats = new StatsStore(this);
         matches = new MatchManager(this);
         balls = new BallManager(this);
+        animations = new Animations(this);
         shots = new ShotManager(this);
         visuals = new HoopVisuals(this);
 
@@ -122,6 +124,10 @@ public final class Basketball extends JavaPlugin {
 
     ShotManager shots() {
         return shots;
+    }
+
+    Animations animations() {
+        return animations;
     }
 
     HoopVisuals visuals() {

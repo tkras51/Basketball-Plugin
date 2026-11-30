@@ -11,8 +11,12 @@ import org.bukkit.persistence.PersistentDataType;
 import java.util.List;
 
 /**
- * Basketball items are identified by a persistent data tag, never by display name, so renamed
- * items cannot fake a ball and a resource pack cannot break scoring.
+ * The basketball item.
+ *
+ * <p>Balls are identified by a persistent data tag, never by display name, so renamed items cannot
+ * fake a ball and a resource pack cannot break scoring. The item carries the ball's own name, lore,
+ * a stack size of one, and optionally a custom model data value or a 1.21.4+ item model key, so a
+ * server with a resource pack can give it a real basketball texture without any code change.
  */
 public final class BallItems {
 
@@ -27,21 +31,35 @@ public final class BallItems {
     }
 
     public ItemStack create() {
-        ItemStack item = new ItemStack(plugin.settings().ballMaterial(), 1);
+        Settings settings = plugin.settings();
+        ItemStack item = new ItemStack(settings.ballMaterial(), 1);
         ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text("Basketball", NamedTextColor.GOLD)
-                    .decoration(TextDecoration.ITALIC, false));
-            meta.lore(List.of(
-                    Component.text("Right-click: start your shot meter", NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.text("Right-click again: release in the GREEN", NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.text("Sneak + right-click: pump fake", NamedTextColor.DARK_GRAY)
-                            .decoration(TextDecoration.ITALIC, false)));
-            meta.getPersistentDataContainer().set(ballKey, PersistentDataType.BYTE, (byte) 1);
-            item.setItemMeta(meta);
+        if (meta == null) return item;
+
+        meta.displayName(Component.text("Basketball", NamedTextColor.GOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text("Right-click: start your shot meter", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("Right-click or left-click: release in the GREEN",
+                                NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("Sneak: pump fake", NamedTextColor.DARK_GRAY)
+                        .decoration(TextDecoration.ITALIC, false)));
+        // One ball is one item: a stack of magma cream is not a stack of basketballs.
+        meta.setMaxStackSize(1);
+
+        if (settings.ballCustomModelData() > 0) {
+            meta.setCustomModelData(settings.ballCustomModelData());
         }
+        String itemModel = settings.ballItemModel();
+        if (itemModel != null && !itemModel.isBlank()) {
+            NamespacedKey model = NamespacedKey.fromString(itemModel.trim());
+            if (model != null) meta.setItemModel(model);
+        }
+
+        meta.getPersistentDataContainer().set(ballKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
         return item;
     }
 

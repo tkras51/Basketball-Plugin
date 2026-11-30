@@ -65,7 +65,7 @@ public final class ShotManager {
         return meters.containsKey(player.getUniqueId());
     }
 
-    /** Right-click with a ball: start the meter, or release it if it is already running. */
+    /** Right-click or left-click with a ball: start the meter, or release it if it is running. */
     public void click(Player player) {
         if (isMetering(player)) {
             Meter meter = meters.get(player.getUniqueId());
@@ -88,9 +88,10 @@ public final class ShotManager {
         meters.put(player.getUniqueId(), meter);
         meter.task = Sched.repeatOnEntity(plugin, player, () -> tick(meter), 1L, 1L);
 
+        plugin.animations().charge(player);
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.45f, 1.8f);
-        player.sendActionBar(Component.text("Shot started — release in the green window",
-                NamedTextColor.GRAY));
+        player.sendActionBar(Component.text(
+                "Shot started — right-click or left-click in the green", NamedTextColor.GRAY));
     }
 
     private void tick(Meter meter) {
@@ -122,19 +123,22 @@ public final class ShotManager {
         }
     }
 
-    /** Cancels the meter without a shot; shift-right-click does this as a pump fake. */
+    /**
+     * Cancels the meter without a shot and plays the fake-shot animation: the arm swings, the ball
+     * comes up out of the hands and drops back without being released.
+     */
     public void pumpFake(Player player) {
-        Meter meter = meters.get(player.getUniqueId());
-        if (meter == null) {
-            player.sendActionBar(Component.text("Right-click a basketball to start a shot",
+        if (!holdsBall(player)) {
+            player.sendActionBar(Component.text("Hold a basketball to pump fake",
                     NamedTextColor.GRAY));
             return;
         }
-        cancelMeter(meter);
+
+        Meter meter = meters.get(player.getUniqueId());
+        if (meter != null) cancelMeter(meter);
+
+        plugin.animations().pumpFake(player);
         player.sendActionBar(Component.text("Pump fake", NamedTextColor.GRAY));
-        player.playSound(player.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 0.5f, 0.7f);
-        player.getWorld().spawnParticle(Particle.CLOUD,
-                player.getLocation().add(0, 0.15, 0), 10, 0.25, 0.05, 0.25, 0.02);
     }
 
     /** Called when a player disconnects or the plugin disables. */
@@ -154,6 +158,12 @@ public final class ShotManager {
         meter.player.hideBossBar(meter.bar);
     }
 
+    private boolean holdsBall(Player player) {
+        ItemStack main = player.getInventory().getItemInMainHand();
+        if (plugin.ballItems().isBall(main)) return true;
+        return plugin.ballItems().isBall(player.getInventory().getItemInOffHand());
+    }
+
     private void finish(Meter meter, double t, boolean quiet) {
         Player player = meter.player;
         meters.remove(player.getUniqueId());
@@ -162,16 +172,14 @@ public final class ShotManager {
 
         if (!player.isOnline()) return;
 
-        ItemStack hand = player.getInventory().getItemInMainHand();
-        if (!plugin.ballItems().isBall(hand)) {
+        if (!holdsBall(player)) {
             player.sendActionBar(Component.text("You are not holding a basketball",
                     NamedTextColor.RED));
             return;
         }
 
-        Settings settings = plugin.settings();
-        double greenStart = settings.greenStart();
-        double greenEnd = settings.greenEnd();
+        double greenStart = plugin.settings().greenStart();
+        double greenEnd = plugin.settings().greenEnd();
         double slack = 0.13;
 
         boolean perfect = t >= greenStart && t <= greenEnd;
@@ -202,6 +210,7 @@ public final class ShotManager {
             target = player.getEyeLocation().clone().add(look).add(0, 0.7, 0);
         }
 
+        plugin.animations().shoot(player);
         boolean launched = plugin.balls().shoot(player, target);
         if (!launched) return;
 
@@ -230,22 +239,35 @@ public final class ShotManager {
 
         if (hoop == null && !quiet) {
             player.sendActionBar(Component.text(
-                    "No hoop in front of you — that one was an air ball",
+                    "No hoop within range — that one was an air ball",
                     NamedTextColor.GRAY));
         }
     }
 
-    /** Nearest hoop roughly in front of the player's crosshair. */
+    /**
+     * Nearest hoop roughly in front of the player's crosshair.
+     *
+     * <p>If the crosshair is not on a hoop — aiming at the sky, at the floor, at a wall — the shot
+     * still goes at the closest hoop on the court, so a shot is never wasted just because the
+     * view was pointing somewhere else.
+     */
     private Hoop findHoop(Player player) {
         Location eye = player.getEyeLocation();
         Vector look = eye.getDirection();
         Hoop best = null;
         double bestDot = 0.42;
+        Hoop nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
 
         for (Hoop hoop : plugin.hoops().all()) {
             if (hoop.world() != eye.getWorld()) continue;
             double distance = hoop.centre().distance(eye);
             if (distance > 36) continue;
+
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = hoop;
+            }
 
             Vector to = hoop.centre().toVector().subtract(eye.toVector());
             if (to.lengthSquared() < 0.001) continue;
@@ -255,6 +277,8 @@ public final class ShotManager {
                 best = hoop;
             }
         }
-        return best;
+
+        if (best != null) return best;
+        return nearestDistance <= 24 ? nearest : null;
     }
 }

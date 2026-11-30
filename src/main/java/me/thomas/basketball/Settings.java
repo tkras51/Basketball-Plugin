@@ -25,7 +25,9 @@ public record Settings(
         double greenStart,
         double greenEnd,
         double shotArc,
-        boolean shotTrail
+        boolean shotTrail,
+        int ballCustomModelData,
+        String ballItemModel
 ) {
 
     static Settings read(FileConfiguration config) {
@@ -50,7 +52,9 @@ public record Settings(
                 greenStart,
                 greenEnd,
                 clamp(config.getDouble("shooting.arc", 1.0), 0.6, 1.8),
-                config.getBoolean("shooting.trail", true)
+                config.getBoolean("shooting.trail", true),
+                Math.max(0, config.getInt("ball.custom-model-data", 0)),
+                config.getString("ball.item-model", "")
         );
     }
 

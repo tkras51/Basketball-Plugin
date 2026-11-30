@@ -8,6 +8,7 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
@@ -78,8 +79,11 @@ public final class BallManager {
      * @return false when the player is no longer holding a basketball
      */
     boolean shoot(Player player, Location target) {
-        ItemStack hand = player.getInventory().getItemInMainHand();
-        if (!plugin.ballItems().isBall(hand)) return false;
+        EquipmentSlot slot = ballSlot(player);
+        if (slot == null) return false;
+        ItemStack hand = slot == EquipmentSlot.HAND
+                ? player.getInventory().getItemInMainHand()
+                : player.getInventory().getItemInOffHand();
 
         Settings settings = plugin.settings();
         Location start = player.getEyeLocation().clone();
@@ -95,7 +99,12 @@ public final class BallManager {
         // One physical ball leaves the hand and comes back as a pickup on landing.
         ItemStack updated = hand.clone();
         updated.setAmount(hand.getAmount() - 1);
-        player.getInventory().setItemInMainHand(updated.getAmount() <= 0 ? null : updated);
+        ItemStack left = updated.getAmount() <= 0 ? null : updated;
+        if (slot == EquipmentSlot.HAND) {
+            player.getInventory().setItemInMainHand(left);
+        } else {
+            player.getInventory().setItemInOffHand(left);
+        }
 
         Shot shot = new Shot(ball, player);
         shots.put(ball.getUniqueId(), shot);
@@ -106,6 +115,17 @@ public final class BallManager {
         player.getWorld().spawnParticle(Particle.CLOUD,
                 player.getLocation().add(0, 0.1, 0), 8, 0.22, 0.04, 0.22, 0.01);
         return true;
+    }
+
+    /** The hand a basketball is held in, main hand first. */
+    private EquipmentSlot ballSlot(Player player) {
+        if (plugin.ballItems().isBall(player.getInventory().getItemInMainHand())) {
+            return EquipmentSlot.HAND;
+        }
+        if (plugin.ballItems().isBall(player.getInventory().getItemInOffHand())) {
+            return EquipmentSlot.OFF_HAND;
+        }
+        return null;
     }
 
     private void tick(Shot shot) {

@@ -4,6 +4,11 @@
 ball:
   # Any item material works. MAGMA_CREAM is orange and looks like a basketball.
   material: MAGMA_CREAM
+  # Optional resource-pack model for the ball. custom-model-data is the classic integer way;
+  # item-model is the 1.21.4+ item model key (namespace:key). Leave item-model empty and
+  # custom-model-data at 0 to use the plain material.
+  custom-model-data: 0
+  item-model: ''
   # Minimum ticks between two shots from the same player (20 ticks = 1 second).
   cooldown-ticks: 8
   # Seconds a loose ball survives on the floor before it despawns. 0 keeps it forever.

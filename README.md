@@ -16,12 +16,20 @@ player's scheduler, and court block changes run on the court's region thread.
   direction the court should run.
 - **Two court types.** A 15×15 shootaround halfcourt with one hoop, and a 15×29 full court with a
   hoop at each end.
-- **NBA 2K-style shot meter.** Right-click to start the meter, right-click again in the green
-  window to release. Green is a perfect shot, yellow is slightly early/late, red sprays wide.
+- **NBA 2K-style shot meter.** Right-click to start the meter, then right-click or left-click in
+  the green window to release. Green is a perfect shot, yellow is slightly early/late, red sprays
+  wide. Shots fire no matter where you are looking — the sky, a wall, the floor — and always go at
+  the hoop on your court.
+- **Shot and pump-fake animations.** The player swings the shooting arm and a copy of the ball
+  lifts out of their hands on every release; a pump fake does the same and pulls the ball back down
+  without throwing it.
+- **A real basketball item.** The ball is its own tagged item with a name, lore and a stack size
+  of one. Point a resource pack at it with `ball.custom-model-data` or a 1.21.4+ item model key.
 - **A real shot arc.** The ball is launched on a solved ballistic arc that rises above the rim and
   drops through it. It renders as the basketball itself, with an orange dust trail.
-- **Custom animations.** Shot trail, green/yellow/red release bursts, net swirl on a make, rim and
-  net particles on every hoop, court-build sweep, tip-off fireworks, scoreboard and titles.
+- **Custom animations.** Player shot and pump-fake animation, shot trail, green/yellow/red release
+  bursts, net swirl on a make, rim and net particles on every hoop, court-build sweep, tip-off
+  fireworks, scoreboard and titles.
 - **Menus for everyone.** Players get Play, Shootaround, Lobby, Stats and a guide. Staff get a
   separate row for building courts, managing courts, match control and reloading.
 - **Games from 1v1 to 5v5.** Pick a court type, pick a team size, pick a colour. The match starts
@@ -30,7 +38,7 @@ player's scheduler, and court block changes run on the court's region thread.
 
 ## Install
 
-1. Drop `Basketball-1.2.jar` into `plugins/` on your Folia server.
+1. Drop `Basketball-1.3.jar` into `plugins/` on your Folia server.
 2. Start the server. `config.yml` is created automatically.
 3. Open the menu with `/bb`.
 
@@ -95,11 +103,17 @@ one.
 
 ## Shooting
 
-1. Hold a basketball.
+1. Hold a basketball — main hand or off hand.
 2. **Right-click once** to start the shot meter. It appears as a boss bar above your hotbar and
-   fills over about 1.15 seconds.
-3. **Right-click again inside the green window** to release.
-4. **Sneak + right-click** cancels the shot with a pump fake.
+   fills over about 1.15 seconds, and the player lifts the ball into a shooting stance.
+3. **Right-click or left-click inside the green window** to release. The player swings the shooting
+   arm and the ball flies.
+4. **Sneak** (or sneak + right-click) cancels the shot with a pump fake: arm swing, the ball comes
+   up out of the hands and drops back without being released.
+
+Where you aim does not matter. Right-clicking the sky, a distant block, a wall or the floor all
+start and release the shot the same way, and the ball always goes at the hoop — the hoop in front
+of your crosshair if there is one, otherwise the nearest hoop on the court.
 
 What the release means:
 
@@ -110,11 +124,26 @@ What the release means:
 | Red | Way off. The shot sprays wide of the hoop. |
 
 You shoot at the nearest hoop roughly in front of your crosshair (within 36 blocks and about 65°
-of your view). If no hoop is in front of you, the shot still arcs — it is just an air ball.
+of your view). If no hoop is in front of you, the shot goes to the closest hoop within 24 blocks,
+and only an empty court gives you an air ball.
 
 `shooting.meter-ms`, `shooting.green-start` and `shooting.green-end` control how forgiving the
 meter is. `shooting.arc` makes the shot slower and higher; `shooting.trail` turns the orange ball trail on
 or off. The rim and net particles on every hoop are always on.
+
+## The basketball item
+
+Every ball handed out by `/bb ball` or the Shootaround menu is the same custom item:
+
+- Named **Basketball**, gold, with lore for the controls.
+- Tagged in persistent data, so renaming it or swapping materials cannot fake a ball and a resource
+  pack cannot break scoring.
+- Stack size **1** — one ball is one item.
+- Identified in inventory by `ball.material` (default `MAGMA_CREAM`, an orange ball).
+
+To give it a real basketball texture, either set `ball.custom-model-data` and point your resource
+pack at that value, or set `ball.item-model: namespace:model` on 1.21.4+ and ship an item model. Both
+are off by default, so the plugin looks the same with or without a pack.
 
 ## Menus
 
@@ -166,7 +195,8 @@ position or inventory.
 
 `config.yml` covers:
 
-- `ball.material`, `ball.cooldown-ticks`, `ball.despawn-seconds`
+- `ball.material`, `ball.custom-model-data`, `ball.item-model`, `ball.cooldown-ticks`,
+  `ball.despawn-seconds`
 - `shooting.meter-ms`, `shooting.green-start`, `shooting.green-end`, `shooting.arc`,
   `shooting.trail`
 - `hoop.radius`, `hoop.height`, `hoop.rim-offset`, `hoop.points`, `hoop.three-point-points`,
@@ -218,5 +248,5 @@ least 15 blocks away from a region border (regions are 256 blocks wide by defaul
 mvn package
 ```
 
-Java 25 and Maven are required. The jar lands in `target/Basketball-1.2.jar`.
+Java 25 and Maven are required. The jar lands in `target/Basketball-1.3.jar`.
 CI (`.github/workflows/build.yml`) builds it on every push to `main` and uploads the artifact.
