@@ -5,22 +5,46 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * The lobby.
+ *
+ * <p>Everyone waiting shares one format: a court type and a team size. Players pick a team, and as
+ * soon as both teams are full the match starts automatically. The format rules are enforced here,
+ * not just hidden in the menu: 1v1/2v2 only on a halfcourt, 4v4/5v5 only on a full court, 3v3 on
+ * either.
+ */
 public final class MatchManager {
 
+    public enum JoinResult {
+        OK,
+        MATCH_RUNNING,
+        INVALID_FORMAT,
+        NO_COURT,
+        DIFFERENT_FORMAT,
+        TEAM_FULL
+    }
+
+    private record Waiting(CourtType type, int teamSize, Team team) {
+    }
+
     private final Basketball plugin;
-    private final Map<UUID, Team> waiting = new ConcurrentHashMap<>();
+    private final Map<UUID, Waiting> waiting = new ConcurrentHashMap<>();
     private volatile Match match;
+    private volatile CourtType queueType;
+    private volatile int queueTeamSize;
+    private volatile boolean starting;
 
     MatchManager(Basketball plugin) {
         this.plugin = plugin;
     }
 
     boolean running() {
-        return match != null;
+        return match != null || starting;
     }
 
     Match current() {
@@ -32,44 +56,175 @@ public final class MatchManager {
     }
 
     Map<UUID, Team> waiting() {
-        return Map.copyOf(waiting);
+        Map<UUID, Team> teams = new LinkedHashMap<>();
+        for (Map.Entry<UUID, Waiting> entry : waiting.entrySet()) {
+            teams.put(entry.getKey(), entry.getValue().team());
+        }
+        return Map.copyOf(teams);
     }
 
-    boolean join(Player player, Team team) {
-        if (match != null) return false;
-        waiting.put(player.getUniqueId(), team);
-        return true;
+    boolean isWaiting(Player player) {
+        return waiting.containsKey(player.getUniqueId());
+    }
+
+    CourtType queueType() {
+        return queueType;
+    }
+
+    int queueTeamSize() {
+        return queueTeamSize;
+    }
+
+    int queued(CourtType type, int teamSize, Team team) {
+        int count = 0;
+        for (Waiting entry : waiting.values()) {
+            if (entry.type() == type && entry.teamSize() == teamSize && entry.team() == team) count++;
+        }
+        return count;
+    }
+
+    String queueSummary() {
+        Match current = match;
+        if (current != null) return "Match in progress: " + current.label();
+        if (starting) return "A match is starting…";
+        CourtType type = queueType;
+        if (type == null || waiting.isEmpty()) return "Nobody is waiting. Pick a format!";
+
+        int size = queueTeamSize;
+        return queueLabel() + " — Red " + queued(type, size, Team.RED) + "/" + size
+                + ", Blue " + queued(type, size, Team.BLUE) + "/" + size;
+    }
+
+    String queueLabel() {
+        CourtType type = queueType;
+        if (type == null) return "Open lobby";
+        return queueTeamSize + "v" + queueTeamSize + " · " + type.displayName();
+    }
+
+    JoinResult join(Player player, CourtType type, int teamSize, Team team) {
+        if (match != null || starting) return JoinResult.MATCH_RUNNING;
+        if (!type.supports(teamSize)) return JoinResult.INVALID_FORMAT;
+        if (plugin.courts().forType(type) == null) return JoinResult.NO_COURT;
+
+        synchronized (this) {
+            if (!waiting.isEmpty() && (queueType != type || queueTeamSize != teamSize)) {
+                return JoinResult.DIFFERENT_FORMAT;
+            }
+            if (queued(type, teamSize, team) >= teamSize) return JoinResult.TEAM_FULL;
+
+            waiting.put(player.getUniqueId(), new Waiting(type, teamSize, team));
+            queueType = type;
+            queueTeamSize = teamSize;
+        }
+
+        tryStart();
+        return JoinResult.OK;
     }
 
     boolean leave(Player player) {
-        return waiting.remove(player.getUniqueId()) != null;
+        synchronized (this) {
+            boolean removed = waiting.remove(player.getUniqueId()) != null;
+            if (removed && waiting.isEmpty()) {
+                queueType = null;
+                queueTeamSize = 0;
+            }
+            return removed;
+        }
     }
 
     void clearWaiting() {
-        waiting.clear();
+        synchronized (this) {
+            waiting.clear();
+            queueType = null;
+            queueTeamSize = 0;
+        }
     }
 
-    /**
-     * Starts a match with everyone currently waiting.
-     *
-     * @return false when a match is already running or nobody has joined.
-     */
-    boolean start(Court court, int seconds) {
-        if (match != null || waiting.isEmpty()) return false;
+    private void tryStart() {
+        Court court;
+        CourtType type;
+        int teamSize;
+        Map<UUID, Team> players = new LinkedHashMap<>();
 
-        Map<UUID, Team> participants = new ConcurrentHashMap<>(waiting);
-        waiting.clear();
-        int duration = seconds > 0 ? seconds : plugin.settings().defaultDurationSeconds();
+        synchronized (this) {
+            if (match != null || starting || queueType == null) return;
 
-        Sched.global(plugin, () -> {
-            Match started = new Match(plugin, court, participants, duration);
-            match = started;
-            started.begin();
-            Bukkit.getServer().broadcast(Basketball.prefix()
-                    .append(Component.text("A match has started! Duration: "
-                            + duration + "s.", NamedTextColor.GREEN)));
-        });
+            type = queueType;
+            teamSize = queueTeamSize;
+            if (queued(type, teamSize, Team.RED) < teamSize
+                    || queued(type, teamSize, Team.BLUE) < teamSize) {
+                return;
+            }
+
+            court = plugin.courts().forType(type);
+            if (court == null) return;
+
+            for (Map.Entry<UUID, Waiting> entry : waiting.entrySet()) {
+                Waiting entryValue = entry.getValue();
+                if (entryValue.type() == type && entryValue.teamSize() == teamSize) {
+                    players.put(entry.getKey(), entryValue.team());
+                }
+            }
+
+            waiting.clear();
+            queueType = null;
+            queueTeamSize = 0;
+            starting = true;
+        }
+
+        startMatch(court, players, type, teamSize, plugin.settings().defaultDurationSeconds());
+    }
+
+    /** Admin override: start whatever is in the lobby, even with uneven teams. */
+    boolean startQueued(int seconds) {
+        if (match != null || starting) return false;
+
+        Court court;
+        CourtType type;
+        int teamSize;
+        Map<UUID, Team> players = new LinkedHashMap<>();
+
+        synchronized (this) {
+            if (waiting.isEmpty() || queueType == null) return false;
+            if (queued(queueType, queueTeamSize, Team.RED) == 0
+                    || queued(queueType, queueTeamSize, Team.BLUE) == 0) {
+                return false;
+            }
+
+            type = queueType;
+            teamSize = queueTeamSize;
+            court = plugin.courts().forType(type);
+            if (court == null) court = plugin.courts().active();
+            if (court == null) return false;
+
+            for (Map.Entry<UUID, Waiting> entry : waiting.entrySet()) {
+                players.put(entry.getKey(), entry.getValue().team());
+            }
+            waiting.clear();
+            queueType = null;
+            queueTeamSize = 0;
+            starting = true;
+        }
+
+        startMatch(court, players, type, teamSize,
+                seconds > 0 ? seconds : plugin.settings().defaultDurationSeconds());
         return true;
+    }
+
+    private void startMatch(Court court, Map<UUID, Team> players, CourtType type,
+                            int teamSize, int seconds) {
+        Sched.global(plugin, () -> {
+            Match started = new Match(plugin, court, players, seconds, type, teamSize);
+            match = started;
+            starting = false;
+            started.begin();
+
+            Bukkit.getServer().broadcast(Basketball.prefix()
+                    .append(Component.text("A " + teamSize + "v" + teamSize + " game on the "
+                            + type.displayName().toLowerCase(java.util.Locale.ROOT)
+                            + " has started! " + started.secondsLeft() + "s on the clock.",
+                            NamedTextColor.GREEN)));
+        });
     }
 
     void end() {
@@ -85,7 +240,10 @@ public final class MatchManager {
     void shutdown() {
         Match current = match;
         match = null;
+        starting = false;
         waiting.clear();
+        queueType = null;
+        queueTeamSize = 0;
         if (current != null) current.end();
     }
 
@@ -106,6 +264,8 @@ public final class MatchManager {
             if (team != null) {
                 message = message.append(Component.text(" for ", NamedTextColor.GRAY))
                         .append(team.component());
+            } else {
+                message = message.append(Component.text(" in shootaround", NamedTextColor.GRAY));
             }
             Bukkit.getServer().broadcast(message);
         });

@@ -69,6 +69,30 @@ public final class HoopManager {
         return true;
     }
 
+    /** Adds a hoop at exact world coordinates, used by the court builder. */
+    boolean create(String name, World world, double x, double y, double z) {
+        String key = name.toLowerCase(Locale.ROOT);
+        if (hoops.containsKey(key)) return false;
+        Settings settings = plugin.settings();
+        hoops.put(key, Hoop.of(key, world, x, y, z, settings.hoopRadius(), settings.hoopHeight()));
+        save();
+        return true;
+    }
+
+    void putAll(Collection<Hoop> added) {
+        for (Hoop hoop : added) hoops.put(hoop.name(), hoop);
+        save();
+    }
+
+    int removeByPrefix(String prefix) {
+        int removed = 0;
+        for (String name : new ArrayList<>(hoops.keySet())) {
+            if (name.startsWith(prefix) && hoops.remove(name) != null) removed++;
+        }
+        if (removed > 0) save();
+        return removed;
+    }
+
     boolean remove(String name) {
         if (hoops.remove(name.toLowerCase(Locale.ROOT)) == null) return false;
         save();

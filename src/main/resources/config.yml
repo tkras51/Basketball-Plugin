@@ -4,19 +4,29 @@
 ball:
   # Any item material works. MAGMA_CREAM is orange and looks like a basketball.
   material: MAGMA_CREAM
-  # Velocity multiplier when shooting. Higher means faster and flatter.
-  throw-power: 1.6
   # Minimum ticks between two shots from the same player (20 ticks = 1 second).
   cooldown-ticks: 8
   # Seconds a loose ball survives on the floor before it despawns. 0 keeps it forever.
   despawn-seconds: 120
 
+shooting:
+  # How long the shot meter takes to fill, in milliseconds. Longer = easier to time.
+  meter-ms: 1150
+  # The green release window, as a fraction of the meter (0.70 = 70% full).
+  # Releasing inside this window is a green release and aims dead centre.
+  green-start: 0.70
+  green-end: 0.86
+  # Arc multiplier. 1.0 is a normal jump shot; higher is slower and higher.
+  arc: 1.0
+  # Draws an orange dust trail behind the ball. Rim/net particles are always on.
+  trail: true
+
 hoop:
   # Radius of the scoring ring, in blocks, measured from the centre.
-  radius: 0.8
+  radius: 0.9
   # How far above the rim a ball may still be and count, in blocks.
   height: 1.5
-  # Gap between the top of the block it was created on and the rim itself.
+  # Gap between the top of the block and the rim, for manually created hoops.
   rim-offset: 0.5
   points: 2
   three-point-points: 3
@@ -24,13 +34,13 @@ hoop:
   three-point-distance: 6.5
 
 match:
-  # Used when /bb start is run without a duration.
+  # Used when a game starts automatically or /bb start is run without a duration.
   default-duration-seconds: 300
   scoreboard-title: 'Basketball'
 
-# Managed automatically by /bb hoop create. Do not edit by hand.
+# Managed automatically by the court builder. Do not edit by hand.
 hoops: []
 
-# Managed automatically by /bb court create.
+# Managed automatically by /bb court build.
 courts: {}
 active-court: null

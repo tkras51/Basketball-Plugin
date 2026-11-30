@@ -11,7 +11,6 @@ import org.bukkit.configuration.file.FileConfiguration;
  */
 public record Settings(
         Material ballMaterial,
-        double throwPower,
         long throwCooldownTicks,
         long ballDespawnSeconds,
         double hoopRadius,
@@ -21,23 +20,37 @@ public record Settings(
         int threePointPoints,
         double threePointDistance,
         int defaultDurationSeconds,
-        String scoreboardTitle
+        String scoreboardTitle,
+        long shotMeterMillis,
+        double greenStart,
+        double greenEnd,
+        double shotArc,
+        boolean shotTrail
 ) {
 
     static Settings read(FileConfiguration config) {
+        long meter = Math.max(600L, Math.min(3000L,
+                config.getLong("shooting.meter-ms", 1150L)));
+        double greenStart = clamp(config.getDouble("shooting.green-start", 0.70), 0.30, 0.94);
+        double greenEnd = clamp(config.getDouble("shooting.green-end", 0.86), greenStart + 0.03, 0.98);
+
         return new Settings(
                 material(config.getString("ball.material", "MAGMA_CREAM")),
-                clamp(config.getDouble("ball.throw-power", 1.6), 0.2, 4.0),
                 Math.max(0L, config.getLong("ball.cooldown-ticks", 8L)),
                 Math.max(0L, config.getLong("ball.despawn-seconds", 120L)),
-                clamp(config.getDouble("hoop.radius", 0.8), 0.3, 3.0),
+                clamp(config.getDouble("hoop.radius", 0.9), 0.3, 3.0),
                 clamp(config.getDouble("hoop.height", 1.5), 0.3, 5.0),
                 clamp(config.getDouble("hoop.rim-offset", 0.5), 0.0, 3.0),
                 Math.max(1, config.getInt("hoop.points", 2)),
                 Math.max(1, config.getInt("hoop.three-point-points", 3)),
                 Math.max(0.0, config.getDouble("hoop.three-point-distance", 6.5)),
                 Math.max(30, config.getInt("match.default-duration-seconds", 300)),
-                config.getString("match.scoreboard-title", "Basketball")
+                config.getString("match.scoreboard-title", "Basketball"),
+                meter,
+                greenStart,
+                greenEnd,
+                clamp(config.getDouble("shooting.arc", 1.0), 0.6, 1.8),
+                config.getBoolean("shooting.trail", true)
         );
     }
 

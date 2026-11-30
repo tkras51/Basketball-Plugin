@@ -33,9 +33,11 @@ public final class BallItems {
             meta.displayName(Component.text("Basketball", NamedTextColor.GOLD)
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
-                    Component.text("Right-click to shoot", NamedTextColor.GRAY)
+                    Component.text("Right-click: start your shot meter", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("Sneak + right-click to lob", NamedTextColor.DARK_GRAY)
+                    Component.text("Right-click again: release in the GREEN", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("Sneak + right-click: pump fake", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false)));
             meta.getPersistentDataContainer().set(ballKey, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);

@@ -7,6 +7,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,12 +37,15 @@ public final class CourtManager {
             if (worldName == null) continue;
 
             String name = key.toLowerCase(Locale.ROOT);
-            courts.put(name, new Court(name, worldName,
+            CourtType type = CourtType.byIdOrDefault(section.getString("type"), CourtType.FULLCOURT);
+            courts.put(name, new Court(name, type, worldName,
                     section.getInt("min.x"), section.getInt("min.y"), section.getInt("min.z"),
                     section.getInt("max.x"), section.getInt("max.y"), section.getInt("max.z"),
                     readSpawn(section.getConfigurationSection("spawns.red")),
                     readSpawn(section.getConfigurationSection("spawns.blue"))));
         }
+
+        if (activeName != null && !courts.containsKey(activeName)) activeName = null;
     }
 
     private Location readSpawn(ConfigurationSection section) {
@@ -60,6 +64,7 @@ public final class CourtManager {
 
         for (Court court : courts.values()) {
             String base = "courts." + court.name();
+            config.set(base + ".type", court.type().id());
             config.set(base + ".world", court.worldName());
             config.set(base + ".min.x", court.minX());
             config.set(base + ".min.y", court.minY());
@@ -98,12 +103,22 @@ public final class CourtManager {
     }
 
     Court byName(String name) {
-        return courts.get(name.toLowerCase(Locale.ROOT));
+        return name == null ? null : courts.get(name.toLowerCase(Locale.ROOT));
     }
 
     Court active() {
         String name = activeName;
         return name == null ? null : courts.get(name);
+    }
+
+    /** The active court when it matches, otherwise the first court of the requested type. */
+    Court forType(CourtType type) {
+        Court active = active();
+        if (active != null && active.type() == type) return active;
+        for (Court court : courts.values()) {
+            if (court.type() == type) return court;
+        }
+        return null;
     }
 
     boolean select(String name) {
@@ -119,6 +134,8 @@ public final class CourtManager {
     }
 
     Collection<Court> all() {
-        return java.util.List.copyOf(courts.values());
+        List<Court> snapshot = new java.util.ArrayList<>(courts.values());
+        snapshot.sort((a, b) -> a.name().compareTo(b.name()));
+        return snapshot;
     }
 }

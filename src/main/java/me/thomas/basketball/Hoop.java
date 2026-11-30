@@ -7,8 +7,8 @@ import org.bukkit.block.Block;
 /**
  * A hoop is a rim centre in the world plus a radius and a height.
  *
- * <p>The rim sits one block above the block the admin aimed at, plus the configured offset, which
- * keeps the scoring plane in open air so a ball can actually pass through it.
+ * <p>Built courts place the rim exactly three blocks above the floor surface. Manually created
+ * hoops aim at a block and float the rim above it, which keeps the scoring plane in open air.
  */
 public final class Hoop {
 
@@ -36,6 +36,11 @@ public final class Hoop {
                 block.getY() + 1.0 + rimOffset,
                 block.getZ() + 0.5,
                 radius, height);
+    }
+
+    static Hoop of(String name, World world, double x, double y, double z,
+                   double radius, double height) {
+        return new Hoop(name, world, x, y, z, radius, height);
     }
 
     public String name() {

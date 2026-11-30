@@ -4,10 +4,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 
-/** A cuboid region plus the two team spawns. Hoops inside it belong to the court. */
+/** A cuboid region, a court type and the two team spawns. Built hoops live inside it. */
 public final class Court {
 
     private final String name;
+    private final CourtType type;
     private final String worldName;
     private final int minX;
     private final int minY;
@@ -18,10 +19,11 @@ public final class Court {
     private volatile Location redSpawn;
     private volatile Location blueSpawn;
 
-    Court(String name, String worldName,
+    Court(String name, CourtType type, String worldName,
           int x1, int y1, int z1, int x2, int y2, int z2,
           Location redSpawn, Location blueSpawn) {
         this.name = name;
+        this.type = type == null ? CourtType.FULLCOURT : type;
         this.worldName = worldName;
         this.minX = Math.min(x1, x2);
         this.minY = Math.min(y1, y2);
@@ -33,13 +35,6 @@ public final class Court {
         this.blueSpawn = blueSpawn != null ? blueSpawn : defaultSpawn(maxX, maxZ);
     }
 
-    static Court from(String name, Location first, Location second) {
-        return new Court(name, first.getWorld().getName(),
-                first.getBlockX(), first.getBlockY(), first.getBlockZ(),
-                second.getBlockX(), second.getBlockY(), second.getBlockZ(),
-                null, null);
-    }
-
     private Location defaultSpawn(int x, int z) {
         World world = Bukkit.getWorld(worldName);
         if (world == null) return null;
@@ -48,6 +43,10 @@ public final class Court {
 
     public String name() {
         return name;
+    }
+
+    public CourtType type() {
+        return type;
     }
 
     public String worldName() {
@@ -79,7 +78,8 @@ public final class Court {
     }
 
     public Location spawn(Team team) {
-        return team == Team.RED ? redSpawn : blueSpawn;
+        Location spawn = team == Team.RED ? redSpawn : blueSpawn;
+        return spawn == null ? null : spawn.clone();
     }
 
     void setSpawn(Team team, Location location) {
@@ -87,7 +87,16 @@ public final class Court {
         else blueSpawn = location;
     }
 
-    boolean contains(Location location) {
+    public Location centre() {
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) return null;
+        return new Location(world,
+                (minX + maxX) / 2.0 + 0.5,
+                minY + 1.0,
+                (minZ + maxZ) / 2.0 + 0.5);
+    }
+
+    public boolean contains(Location location) {
         World world = location.getWorld();
         if (world == null || !world.getName().equals(worldName)) return false;
         return location.getX() >= minX && location.getX() <= maxX + 1.0
@@ -95,8 +104,8 @@ public final class Court {
                 && location.getZ() >= minZ && location.getZ() <= maxZ + 1.0;
     }
 
-    String describe() {
-        return name + " (" + worldName + " " + minX + "," + minY + "," + minZ
-                + " -> " + maxX + "," + maxY + "," + maxZ + ")";
+    public String describe() {
+        return name + " [" + type.displayName() + "] (" + worldName + " "
+                + minX + "," + minY + "," + minZ + " -> " + maxX + "," + maxY + "," + maxZ + ")";
     }
 }

@@ -13,6 +13,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -41,15 +42,35 @@ public final class BallListener implements Listener {
             player.sendActionBar(Component.text("You cannot use basketballs.", NamedTextColor.RED));
             return;
         }
-        if (!plugin.balls().ready(player)) return;
 
-        plugin.balls().throwBall(player, hand, player.isSneaking());
+        if (player.isSneaking()) {
+            plugin.shots().pumpFake(player);
+            return;
+        }
+
+        if (plugin.shots().isMetering(player)) {
+            plugin.shots().click(player);
+            return;
+        }
+
+        if (!plugin.balls().ready(player)) {
+            player.sendActionBar(Component.text("Give the last shot a moment…",
+                    NamedTextColor.GRAY));
+            return;
+        }
+        plugin.shots().click(player);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        plugin.shots().cancel(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof Snowball ball)) return;
-        if (!ball.getPersistentDataContainer().has(plugin.ballItems().ballKey(), PersistentDataType.BYTE)) return;
+        if (!ball.getPersistentDataContainer().has(plugin.ballItems().ballKey(),
+                PersistentDataType.BYTE)) return;
 
         Location at = ball.getLocation();
         plugin.balls().land(ball, at);
@@ -60,7 +81,8 @@ public final class BallListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) return;
         if (!plugin.ballItems().isBall(event.getItem().getItemStack())) return;
 
-        player.sendActionBar(Component.text("Basketball", NamedTextColor.GOLD));
+        player.sendActionBar(Component.text("Basketball — right-click to start a shot",
+                NamedTextColor.GOLD));
         player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.7f, 1.4f);
     }
 }

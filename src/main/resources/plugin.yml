@@ -5,15 +5,15 @@ api-version: '26.1'
 # Folia refuses to load any plugin that does not declare this.
 folia-supported: true
 author: Thomas
-description: Folia-ready basketball with courts, hoops, teams and timed matches.
+description: Folia-ready basketball with built courts, a timed shot meter, 1v1-5v5 games and menus.
 commands:
   basketball:
-    description: Basketball player and admin commands
-    usage: /basketball help
+    description: Open the basketball menu, or use admin court and match commands
+    usage: /bb
     aliases: [bb]
 permissions:
   basketball.use:
-    description: Shoot the ball and join matches
+    description: Play games, shootaround and use the player menu
     default: true
   basketball.stats:
     description: View scoring statistics
@@ -22,5 +22,5 @@ permissions:
     description: Hand out basketballs with /bb ball
     default: op
   basketball.admin:
-    description: Manage courts, hoops, matches and reload the plugin
+    description: Build courts, manage hoops, run matches and reload the plugin
     default: op

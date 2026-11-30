@@ -17,23 +17,26 @@ import org.bukkit.scoreboard.Scoreboard;
  */
 final class Sidebar {
 
-    private static final String ENTRIES = "12345";
+    private static final String ENTRIES = "123456";
 
     private final Player player;
     private final String title;
+    private final String mode;
     private Scoreboard board;
     private Objective objective;
     private org.bukkit.scoreboard.Team[] lines;
 
-    Sidebar(Basketball plugin, Player player, String title) {
+    Sidebar(Player player, String title, String mode) {
         this.player = player;
         this.title = title;
+        this.mode = mode;
     }
 
     /** Must be called on the owning player's thread. */
     void render(int red, int blue, int secondsLeft, boolean running) {
         ensureBoard();
-        setLine(5, Component.empty());
+        setLine(6, Component.empty());
+        setLine(5, Component.text(mode, NamedTextColor.AQUA));
         setLine(4, Component.text("Red: ", NamedTextColor.RED)
                 .append(Component.text(red, NamedTextColor.WHITE)));
         setLine(3, Component.text("Blue: ", NamedTextColor.BLUE)
@@ -52,7 +55,7 @@ final class Sidebar {
         objective = board.registerNewObjective("basketball", Criteria.DUMMY, Component.text(title));
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
 
-        lines = new org.bukkit.scoreboard.Team[5];
+        lines = new org.bukkit.scoreboard.Team[6];
         for (int i = 0; i < lines.length; i++) {
             org.bukkit.scoreboard.Team line = board.registerNewTeam("basketball_line_" + i);
             // Entries must be unique; colour codes render as invisible text.

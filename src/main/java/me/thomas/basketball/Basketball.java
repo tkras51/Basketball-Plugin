@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
  *       timer tick and match transition.</li>
  *   <li>Players are only teleported, given items and have their scoreboard touched from their own
  *       entity scheduler.</li>
- *   <li>Particles and sounds at a hoop are dispatched to the hoop's region.</li>
+ *   <li>Court block changes, particles and sounds are dispatched to the owning region.</li>
  * </ul>
  * Nothing here reads an entity it does not own, and nothing uses the legacy
  * {@code BukkitScheduler}, which does not exist on Folia.
@@ -31,6 +31,8 @@ public final class Basketball extends JavaPlugin {
     private BallManager balls;
     private MatchManager matches;
     private StatsStore stats;
+    private ShotManager shots;
+    private HoopVisuals visuals;
 
     @Override
     public void onEnable() {
@@ -43,12 +45,16 @@ public final class Basketball extends JavaPlugin {
         stats = new StatsStore(this);
         matches = new MatchManager(this);
         balls = new BallManager(this);
+        shots = new ShotManager(this);
+        visuals = new HoopVisuals(this);
 
         hoops.load();
         courts.load();
         stats.load();
 
         getServer().getPluginManager().registerEvents(new BallListener(this), this);
+        getServer().getPluginManager().registerEvents(new GuiListener(), this);
+        visuals.restart();
 
         PluginCommand command = getCommand("basketball");
         if (command == null) {
@@ -70,6 +76,8 @@ public final class Basketball extends JavaPlugin {
     @Override
     public void onDisable() {
         if (balls != null) balls.stop();
+        if (shots != null) shots.stop();
+        if (visuals != null) visuals.stop();
         if (matches != null) matches.shutdown();
         if (stats != null) stats.save();
     }
@@ -80,6 +88,7 @@ public final class Basketball extends JavaPlugin {
         settings = Settings.read(getConfig());
         hoops.load();
         courts.load();
+        visuals.restart();
     }
 
     Settings settings() {
@@ -109,6 +118,14 @@ public final class Basketball extends JavaPlugin {
 
     StatsStore stats() {
         return stats;
+    }
+
+    ShotManager shots() {
+        return shots;
+    }
+
+    HoopVisuals visuals() {
+        return visuals;
     }
 
     static net.kyori.adventure.text.Component prefix() {

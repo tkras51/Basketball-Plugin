@@ -1,82 +1,186 @@
 # Basketball
 
-A basketball plugin built for **Folia 26.1.2** (Minecraft 26.1.x) and Java 25.
+A basketball plugin for **Folia 26.1.2** (Minecraft 26.1.x) and Java 25.
 
-Everything is written against Folia's regionised threading model, not just "works on Paper": there
-is no `BukkitScheduler` use, no cross-region entity access, and no global loop that walks entities.
+Everything runs on Folia's regionised threading model: ball flight is ticked by the ball's own
+entity scheduler, match state lives on the global region thread, player actions run on that
+player's scheduler, and court block changes run on the court's region thread.
 
-## Features
+## What it does
 
-- **Physical ball** — right-click to shoot, sneak-right-click to lob. The ball leaves your hand,
-  lands on the floor as a real item, and anyone can pick it back up.
-- **Hoops** — `/bb hoop create <name>` while looking at a block. The rim floats half a block above
-  that block; a ball falling through it scores.
-- **Automatic scoring** — 2 points normally, 3 from beyond the three-point line (configurable).
-- **Courts** — cuboid regions with red/blue spawns. Hoops inside the active court are the ones that
-  score, so two courts in one world do not interfere.
-- **Teams and matches** — `/bb join red|blue`, then `/bb start [seconds]`. Live sidebar with both
-  scores and the clock, win announcement, titles, and `/bb stop` / `/bb reset`.
-- **Statistics** — lifetime points per player in `stats.yml`, `/bb stats [player]` and a top five.
+- **Builds a real court with one command.** `/bb court build <name> halfcourt|fullcourt` lays a
+  wooden floor, painted boundary/key/three-point lines, backboards, poles, two team spawns and the
+  scoring hoops. You stand at the centre and face the direction the court should run.
+- **Two court types.** A 15×15 shootaround halfcourt with one hoop, and a 15×29 full court with a
+  hoop at each end.
+- **NBA 2K-style shot meter.** Right-click to start the meter, right-click again in the green
+  window to release. Green is a perfect shot, yellow is slightly early/late, red sprays wide.
+- **A real shot arc.** The ball is launched on a solved ballistic arc that rises above the rim and
+  drops through it. It renders as the basketball itself, with an orange dust trail.
+- **Custom animations.** Shot trail, green/yellow/red release bursts, net swirl on a make, rim and
+  net particles on every hoop, court-build sweep, tip-off fireworks, scoreboard and titles.
+- **Menus for everyone.** Players get Play, Shootaround, Lobby, Stats and a guide. Staff get a
+  separate row for building courts, managing courts, match control and reloading.
+- **Games from 1v1 to 5v5.** Pick a court type, pick a team size, pick a colour. The match starts
+  automatically when both teams are full.
+- **Lifetime stats** in `stats.yml`, plus `/bb stats [player]` and a top five.
 
 ## Install
 
-1. Drop `Basketball-1.0.jar` into `plugins/` on your Folia server.
+1. Drop `Basketball-1.1.jar` into `plugins/` on your Folia server.
 2. Start the server. `config.yml` is created automatically.
-3. `/bb ball` and shoot, or set up a court:
+3. Open the menu with `/bb`.
+
+## Quick start (staff)
+
+Stand at the exact centre of where the court should be, face the direction it should run, then:
 
 ```
-/bb court pos1            # stand at one corner
-/bb court pos2            # stand at the opposite corner
-/bb court create main     # creates and selects the court
-/bb court setspawn main red
-/bb court setspawn main blue
-/bb hoop create centre    # look at the block the net should sit on
+/bb court build downtown halfcourt
 ```
 
-4. Players run `/bb join red` or `/bb join blue`; staff run `/bb start 300`.
+or, for a full court:
+
+```
+/bb court build maincourt fullcourt
+```
+
+The build replaces the floor under you, clears **10 blocks of headroom**, adds the backboard, pole,
+hoops and spawns, registers the court and makes it the active court. The direction you face is
+snapped to the nearest cardinal direction.
+
+Then players just run `/bb`, choose Play a Game, choose the court type, choose a team size and pick
+a colour. Both teams fill, and the match starts.
+
+## Court types and modes
+
+| Court | Size | Hoops | Formats |
+|---|---|---|---|
+| Halfcourt | 15 × 15 blocks | 1 | Shootaround, 1v1, 2v2, 3v3 |
+| Full Court | 15 × 29 blocks | 2 | 3v3, 4v4, 5v5 |
+
+The lobby enforces the rules, not just the menu:
+
+- **1v1 and 2v2** are halfcourt only.
+- **4v4 and 5v5** are full court only.
+- **3v3** works on either.
+
+If no court of the requested type exists, the menu says so and tells players to ask staff to build
+one.
+
+## Shooting
+
+1. Hold a basketball.
+2. **Right-click once** to start the shot meter. It appears as a boss bar above your hotbar and
+   fills over about 1.15 seconds.
+3. **Right-click again inside the green window** to release.
+4. **Sneak + right-click** cancels the shot with a pump fake.
+
+What the release means:
+
+| Release | Result |
+|---|---|
+| Green | Perfect release. The shot is aimed dead centre and drops through the rim. |
+| Yellow | Slightly early or late. Small miss chance, still a good look. |
+| Red | Way off. The shot sprays wide of the hoop. |
+
+You shoot at the nearest hoop roughly in front of your crosshair (within 36 blocks and about 65°
+of your view). If no hoop is in front of you, the shot still arcs — it is just an air ball.
+
+`shooting.meter-ms`, `shooting.green-start` and `shooting.green-end` control how forgiving the
+meter is. `shooting.arc` makes the shot slower and higher; `shooting.trail` turns the orange ball trail on
+or off. The rim and net particles on every hoop are always on.
+
+## Menus
+
+Run `/bb` (or `/bb menu`, `/bb play`) to open the main menu.
+
+**Players**
+
+- **Play a Game** — choose Halfcourt or Full Court, then a team size, then Red or Blue.
+- **Shootaround** — teleport to a built halfcourt and receive a basketball. No clock, no teams.
+- **Lobby Status / Leave the Lobby** — see the current format and team counts, or leave the queue.
+- **My Stats** — your lifetime points and the top five scorers.
+- **How to Play** — controls, release timing and the mode rules, with clickable explanations.
+
+**Staff** (`basketball.admin`)
+
+- **Build a Court** — halfcourt or full court, built around you.
+- **Manage Courts** — every built court with its type, modes and active state. Left-click selects
+  a court; shift-click opens a delete confirmation. Deleting removes the court and its hoops, but
+  leaves the built blocks in the world.
+- **Match Control** — start the current lobby, end a match, reset the lobby or reload the plugin.
+- **Reload** — reloads `config.yml`, hoops and courts.
 
 ## Commands
 
 | Command | Permission | What it does |
 |---|---|---|
-| `/bb help` | — | Command list |
-| `/bb ball [player]` | `basketball.give` | Hand out basketballs |
-| `/bb join <red\|blue>` / `/bb leave` | `basketball.use` | Queue for the next match |
-| `/bb score` | — | Current score and time left |
-| `/bb stats [player]` | `basketball.stats` | Lifetime points and leaderboard |
-| `/bb hoop create <name>` | `basketball.admin` | Create a hoop from the block you are looking at |
-| `/bb hoop remove <name>` / `list` | `basketball.admin` | Manage hoops |
-| `/bb court pos1` / `pos2` | `basketball.admin` | Set the court corners |
-| `/bb court create/delete/select <name>` | `basketball.admin` | Manage courts |
-| `/bb court setspawn <name> <red\|blue>` | `basketball.admin` | Set team spawns |
-| `/bb court list` | `basketball.admin` | List courts, marking the active one |
-| `/bb start [seconds]` / `stop` / `reset` | `basketball.admin` | Match control |
+| `/bb` / `/bb menu` / `/bb play` | `basketball.use` | Open the main menu |
+| `/bb shootaround` | `basketball.use` | Teleport to a halfcourt with a ball |
+| `/bb leave` | `basketball.use` | Leave the lobby |
+| `/bb ball [player]` | `basketball.give` | Hand out a basketball |
+| `/bb score` | — | Current score, time left, or lobby status |
+| `/bb stats [player]` | `basketball.stats` | Lifetime points and top five |
+| `/bb court build <name> <halfcourt\|fullcourt>` | `basketball.admin` | Build and register a real court at your feet |
+| `/bb court list` | `basketball.admin` | List courts, types, modes and the active court |
+| `/bb court select <name>` | `basketball.admin` | Make a court the active court |
+| `/bb court delete <name>` | `basketball.admin` | Remove a court and its hoops (blocks stay) |
+| `/bb start [seconds]` | `basketball.admin` | Start the current lobby immediately |
+| `/bb stop` | `basketball.admin` | End the running match |
+| `/bb reset` | `basketball.admin` | End the match and clear the lobby |
 | `/bb reload` | `basketball.admin` | Reload config, hoops and courts |
+| `/bb hoop create <name>` | `basketball.admin` | Advanced: add a manual hoop while looking at a block |
+| `/bb hoop remove <name>` / `list` | `basketball.admin` | Manage manual hoops |
 
-Alias: `/basketball`. All admin commands also work from the console where they do not need a
-player's position.
+Alias: `/basketball`. Admin commands also work from the console where they do not need a player's
+position or inventory.
 
 ## Configuration
 
-`config.yml` controls the ball material, throw power, shot cooldown, ball lifetime, hoop radius and
-height, rim offset, point values, the three-point distance, the default match length and the sidebar
-title. Hoops, courts and the active court are written back into the same file by the plugin.
+`config.yml` covers:
 
-## How scoring is detected
+- `ball.material`, `ball.cooldown-ticks`, `ball.despawn-seconds`
+- `shooting.meter-ms`, `shooting.green-start`, `shooting.green-end`, `shooting.arc`,
+  `shooting.trail`
+- `hoop.radius`, `hoop.height`, `hoop.rim-offset`, `hoop.points`, `hoop.three-point-points`,
+  `hoop.three-point-distance`
+- `match.default-duration-seconds`, `match.scoreboard-title`
 
-A ball's flight is ticked by a task attached to the ball entity, so it only ever reads its own
-position and velocity. Each tick compares the ball's Y to the previous tick: if it crossed the rim
-plane downwards while inside the ring radius, it scores. Because the rim sits above the block the
-hoop was created on, that plane is in open air — the ball passes through it before hitting anything.
+Courts and hoops are written back into the same file by the plugin. `stats.yml` holds lifetime
+points.
+
+## How scoring works
+
+A shot is a real projectile with Minecraft gravity and drag. `ShotSolver` picks a flight time that
+leaves room for the ball to rise and fall, then solves the upward launch speed so the arc passes
+through the target point. The ball's flight is ticked by a task attached to the ball entity. Each
+tick compares the ball's Y with the previous tick: if it crossed the rim plane downwards while
+inside the ring radius, it scores. Because the rim is not built from blocks, the ball can actually
+fall through it.
+
+Points are 2 normally and 3 from beyond `hoop.three-point-distance`. Every make plays a net-swirl
+animation on the hoop's own region thread and updates the scoreboard, stats and chat.
+
+## Reloading and rebuilding
+
+- `/bb reload` reloads config, hoops and courts and restarts the rim/net particle tasks.
+- Rebuilding a court with an existing name is refused. Delete it first, or pick another name.
+- Deleting a court removes its `rim-1`/`rim-2` hoops. The floor and backboards are left alone, so
+  you can rebuild over the same spot.
 
 ## Folia threading notes
 
 | Work | Thread |
 |---|---|
-| Ball flight, landings, pickups | The ball entity's scheduler |
-| Sidebar rendering, teleports, item grants | Each player's own scheduler |
+| Ball flight, trail particles, landings, pickups | The ball entity's scheduler |
+| Shot meter, boss bar, release feedback | The shooter's entity scheduler |
+| Sidebar, teleports, item grants | Each player's own scheduler |
 | Scores, match start/end, timer, broadcasts, stats | Global region scheduler |
-| Hoop particles and sounds | The hoop's region scheduler |
+| Court building, hoop rim/net particles, score animation | The court/hoop's region scheduler |
+
+Courts are built inside the region that owns the centre block. On Folia, keep the build centre at
+least 15 blocks away from a region border (regions are 256 blocks wide by default).
 | `stats.yml` writes | Async scheduler, from a snapshot |
 
 ## Build
@@ -85,5 +189,5 @@ hoop was created on, that plane is in open air — the ball passes through it be
 mvn package
 ```
 
-Java 25 and Maven are required. The jar lands in `target/Basketball-1.0.jar`.
+Java 25 and Maven are required. The jar lands in `target/Basketball-1.1.jar`.
 CI (`.github/workflows/build.yml`) builds it on every push to `main` and uploads the artifact.

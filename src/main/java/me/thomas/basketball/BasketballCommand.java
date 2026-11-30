@@ -25,11 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BasketballCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "help", "ball", "hoop", "court", "join", "leave", "start", "stop", "reset", "score", "stats", "reload");
+            "menu", "play", "shootaround", "ball", "hoop", "court",
+            "leave", "start", "stop", "reset", "score", "stats", "reload");
 
     private final Basketball plugin;
-    private final Map<UUID, Location> firstCorner = new ConcurrentHashMap<>();
-    private final Map<UUID, Location> secondCorner = new ConcurrentHashMap<>();
 
     BasketballCommand(Basketball plugin) {
         this.plugin = plugin;
@@ -38,15 +37,24 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            help(sender);
+            if (args.length == 0 && sender instanceof Player player) {
+                if (!player.hasPermission("basketball.use")) {
+                    deny(sender);
+                    return true;
+                }
+                BasketballGui.openMain(plugin, player);
+            } else {
+                help(sender);
+            }
             return true;
         }
 
         switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "menu", "play" -> menu(sender);
+            case "shootaround" -> shootaround(sender);
             case "ball" -> ball(sender, args);
             case "hoop" -> hoop(sender, args);
             case "court" -> court(sender, args);
-            case "join" -> join(sender, args);
             case "leave" -> leave(sender);
             case "start" -> start(sender, args);
             case "stop" -> stop(sender);
@@ -59,6 +67,35 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
                             NamedTextColor.RED)));
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------ menus
+
+    private void menu(CommandSender sender) {
+        if (sender instanceof Player player) {
+            if (!player.hasPermission("basketball.use")) {
+                deny(sender);
+                return;
+            }
+            BasketballGui.openMain(plugin, player);
+        } else {
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "The menu is for players. Use /bb help for console commands.",
+                    NamedTextColor.RED)));
+        }
+    }
+
+    private void shootaround(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "Only players can use shootaround.", NamedTextColor.RED)));
+            return;
+        }
+        if (!player.hasPermission("basketball.use")) {
+            deny(sender);
+            return;
+        }
+        BasketballGui.shootaround(plugin, player);
     }
 
     // ------------------------------------------------------------------ ball
@@ -86,22 +123,24 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        ItemStack ball = plugin.ballItems().create();
-        Map<Integer, ItemStack> leftover = target.getInventory().addItem(ball);
-        for (ItemStack drop : leftover.values()) {
-            target.getWorld().dropItemNaturally(target.getLocation(), drop);
-        }
+        Sched.onEntity(plugin, target, () -> {
+            ItemStack ball = plugin.ballItems().create();
+            Map<Integer, ItemStack> leftover = target.getInventory().addItem(ball);
+            for (ItemStack drop : leftover.values()) {
+                target.getWorld().dropItemNaturally(target.getLocation(), drop);
+            }
+            target.sendMessage(Basketball.prefix().append(Component.text(
+                    "You got a basketball. Right-click to start the shot meter.",
+                    NamedTextColor.GRAY)));
+        });
 
-        target.sendMessage(Basketball.prefix()
-                .append(Component.text("You got a basketball. Right-click to shoot.", NamedTextColor.GRAY)));
         if (!target.equals(sender)) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("Gave a basketball to " + target.getName(),
-                            NamedTextColor.GRAY)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "Gave a basketball to " + target.getName(), NamedTextColor.GRAY)));
         }
     }
 
-    // ------------------------------------------------------------------ hoop
+    // ------------------------------------------------------------------ hoop (advanced)
 
     private void hoop(CommandSender sender, String[] args) {
         if (!sender.hasPermission("basketball.admin")) {
@@ -109,8 +148,9 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("/bb hoop <create|remove|list> [name]", NamedTextColor.RED)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "/bb hoop <create|remove|list> [name]  (built courts add their own hoops)",
+                    NamedTextColor.RED)));
             return;
         }
 
@@ -122,29 +162,40 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 if (args.length < 3) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("/bb hoop create <name> while looking at a block",
-                                    NamedTextColor.RED)));
+                    player.sendMessage(Basketball.prefix().append(Component.text(
+                            "/bb hoop create <name> while looking at a block", NamedTextColor.RED)));
                     return;
                 }
                 Block block = player.getTargetBlockExact(6);
                 if (block == null) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("Look at a block within 6 blocks, then run the command.",
-                                    NamedTextColor.RED)));
+                    player.sendMessage(Basketball.prefix().append(Component.text(
+                            "Look at a block within 6 blocks, then run the command.",
+                            NamedTextColor.RED)));
                     return;
                 }
-                if (!plugin.hoops().create(args[2], block)) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("A hoop called '" + args[2] + "' already exists.",
-                                    NamedTextColor.RED)));
-                    return;
-                }
-                Hoop hoop = plugin.hoops().byName(args[2]);
-                if (hoop != null) ring(hoop);
-                player.sendMessage(Basketball.prefix()
-                        .append(Component.text("Created hoop '" + args[2]
-                                + "'. The rim floats above that block.", NamedTextColor.GREEN)));
+
+                String name = args[2].toLowerCase(Locale.ROOT);
+                double x = block.getX() + 0.5;
+                double y = block.getY() + 1.0 + plugin.settings().rimOffset();
+                double z = block.getZ() + 0.5;
+                var world = block.getWorld();
+
+                Sched.global(plugin, () -> {
+                    if (!plugin.hoops().create(name, world, x, y, z)) {
+                        player.sendMessage(Basketball.prefix().append(Component.text(
+                                "A hoop called '" + name + "' already exists.", NamedTextColor.RED)));
+                        return;
+                    }
+                    plugin.visuals().restart();
+                    Hoop hoop = plugin.hoops().byName(name);
+                    if (hoop != null) {
+                        Hoop created = hoop;
+                        Sched.region(plugin, created.centre(), () -> ring(created));
+                    }
+                    player.sendMessage(Basketball.prefix().append(Component.text(
+                            "Created hoop '" + name + "' — the rim floats above that block.",
+                            NamedTextColor.GREEN)));
+                });
             }
             case "remove" -> {
                 if (args.length < 3) {
@@ -152,29 +203,30 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
                             .append(Component.text("/bb hoop remove <name>", NamedTextColor.RED)));
                     return;
                 }
-                if (!plugin.hoops().remove(args[2])) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("No hoop called '" + args[2] + "'.", NamedTextColor.RED)));
-                    return;
-                }
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text("Removed hoop '" + args[2] + "'.", NamedTextColor.GREEN)));
+                String name = args[2].toLowerCase(Locale.ROOT);
+                Sched.global(plugin, () -> {
+                    boolean removed = plugin.hoops().remove(name);
+                    if (removed) plugin.visuals().restart();
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            removed ? "Removed hoop '" + name + "'." : "No hoop called '" + name + "'.",
+                            removed ? NamedTextColor.GREEN : NamedTextColor.RED)));
+                });
             }
             case "list" -> {
                 var hoops = plugin.hoops().all();
                 if (hoops.isEmpty()) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("No hoops yet. Use /bb hoop create <name>.",
-                                    NamedTextColor.GRAY)));
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            "No hoops yet. Build a court, or use /bb hoop create <name>.",
+                            NamedTextColor.GRAY)));
                     return;
                 }
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text(hoops.size() + " hoop(s):", NamedTextColor.GOLD)));
+                sender.sendMessage(Basketball.prefix().append(Component.text(
+                        hoops.size() + " hoop(s):", NamedTextColor.GOLD)));
                 for (Hoop hoop : hoops) {
                     sender.sendMessage(Component.text("  " + hoop.name() + " — "
                             + hoop.world().getName() + " "
-                            + String.format(Locale.ROOT, "%.1f, %.1f, %.1f", hoop.x(), hoop.y(), hoop.z()),
-                            NamedTextColor.YELLOW));
+                            + String.format(Locale.ROOT, "%.1f, %.1f, %.1f",
+                            hoop.x(), hoop.y(), hoop.z()), NamedTextColor.YELLOW));
                 }
             }
             default -> sender.sendMessage(Basketball.prefix()
@@ -202,78 +254,48 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage(Basketball.prefix().append(Component.text(
-                    "/bb court <pos1|pos2|create|delete|select|setspawn|list> [name] [red|blue]",
-                    NamedTextColor.RED)));
+            usage(sender);
             return;
         }
 
         switch (args[1].toLowerCase(Locale.ROOT)) {
-            case "pos1" -> {
+            case "build" -> {
                 if (!(sender instanceof Player player)) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("Only a player can set a corner.", NamedTextColor.RED)));
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            "Only a player can build a court.", NamedTextColor.RED)));
                     return;
                 }
-                firstCorner.put(player.getUniqueId(), player.getLocation().clone());
-                player.sendMessage(Basketball.prefix()
-                        .append(Component.text("Corner 1 set to " + shortLocation(player.getLocation()),
-                                NamedTextColor.GREEN)));
+                if (args.length < 4) {
+                    player.sendMessage(Basketball.prefix().append(Component.text(
+                            "/bb court build <name> <halfcourt|fullcourt>", NamedTextColor.RED)));
+                    return;
+                }
+                CourtType type = CourtType.byId(args[3]);
+                if (type == null) {
+                    player.sendMessage(Basketball.prefix().append(Component.text(
+                            "Court type must be 'halfcourt' or 'fullcourt'.", NamedTextColor.RED)));
+                    return;
+                }
+                CourtBuilder.buildAtPlayer(plugin, player, args[2], type);
             }
-            case "pos2" -> {
-                if (!(sender instanceof Player player)) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("Only a player can set a corner.", NamedTextColor.RED)));
+            case "list" -> {
+                var courts = plugin.courts().all();
+                if (courts.isEmpty()) {
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            "No courts yet. Stand at the centre and use "
+                                    + "/bb court build <name> halfcourt|fullcourt.",
+                            NamedTextColor.GRAY)));
                     return;
                 }
-                secondCorner.put(player.getUniqueId(), player.getLocation().clone());
-                player.sendMessage(Basketball.prefix()
-                        .append(Component.text("Corner 2 set to " + shortLocation(player.getLocation()),
-                                NamedTextColor.GREEN)));
-            }
-            case "create" -> {
-                if (!(sender instanceof Player player)) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("Only a player can create a court.", NamedTextColor.RED)));
-                    return;
+                sender.sendMessage(Basketball.prefix().append(Component.text(
+                        courts.size() + " court(s):", NamedTextColor.GOLD)));
+                for (Court court : courts) {
+                    boolean active = court.name().equals(plugin.courts().activeName());
+                    sender.sendMessage(Component.text("  " + court.name() + " — "
+                            + court.type().displayName() + " (" + court.type().modeSummary() + ")"
+                            + (active ? " [ACTIVE]" : "") + " — " + court.worldName(),
+                            active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
                 }
-                if (args.length < 3) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("/bb court create <name>", NamedTextColor.RED)));
-                    return;
-                }
-                Location first = firstCorner.get(player.getUniqueId());
-                Location second = secondCorner.get(player.getUniqueId());
-                if (first == null || second == null) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("Set both corners first with /bb court pos1 and pos2.",
-                                    NamedTextColor.RED)));
-                    return;
-                }
-                if (first.getWorld() == null || second.getWorld() == null
-                        || !first.getWorld().equals(second.getWorld())) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("Both corners must be in the same world.", NamedTextColor.RED)));
-                    return;
-                }
-                plugin.courts().put(Court.from(args[2].toLowerCase(Locale.ROOT), first, second));
-                player.sendMessage(Basketball.prefix()
-                        .append(Component.text("Created and selected court '" + args[2]
-                                + "'. Set spawns with /bb court setspawn " + args[2] + " red", NamedTextColor.GREEN)));
-            }
-            case "delete" -> {
-                if (args.length < 3) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("/bb court delete <name>", NamedTextColor.RED)));
-                    return;
-                }
-                if (!plugin.courts().remove(args[2])) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("No court called '" + args[2] + "'.", NamedTextColor.RED)));
-                    return;
-                }
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text("Deleted court '" + args[2] + "'.", NamedTextColor.GREEN)));
             }
             case "select" -> {
                 if (args.length < 3) {
@@ -281,115 +303,65 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
                             .append(Component.text("/bb court select <name>", NamedTextColor.RED)));
                     return;
                 }
-                if (!plugin.courts().select(args[2])) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("No court called '" + args[2] + "'.", NamedTextColor.RED)));
-                    return;
-                }
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text("Active court is now '" + args[2] + "'.", NamedTextColor.GREEN)));
+                String name = args[2].toLowerCase(Locale.ROOT);
+                Sched.global(plugin, () -> {
+                    boolean selected = plugin.courts().select(name);
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            selected ? "Active court is now '" + name + "'."
+                                    : "No court called '" + name + "'.",
+                            selected ? NamedTextColor.GREEN : NamedTextColor.RED)));
+                });
             }
-            case "setspawn" -> {
-                if (!(sender instanceof Player player)) {
+            case "delete" -> {
+                if (args.length < 3) {
                     sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("Only a player can set a spawn.", NamedTextColor.RED)));
-                    return;
-                }
-                if (args.length < 4) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("/bb court setspawn <name> <red|blue>", NamedTextColor.RED)));
+                            .append(Component.text("/bb court delete <name>", NamedTextColor.RED)));
                     return;
                 }
                 Court court = plugin.courts().byName(args[2]);
                 if (court == null) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("No court called '" + args[2] + "'.", NamedTextColor.RED)));
-                    return;
-                }
-                Team team = Team.byId(args[3]);
-                if (team == null) {
-                    player.sendMessage(Basketball.prefix()
-                            .append(Component.text("Team must be red or blue.", NamedTextColor.RED)));
-                    return;
-                }
-                court.setSpawn(team, player.getLocation().clone());
-                plugin.courts().save();
-                player.sendMessage(Basketball.prefix()
-                        .append(Component.text("Set the " + team.displayName() + " spawn for '"
-                                + court.name() + "'.", NamedTextColor.GREEN)));
-            }
-            case "list" -> {
-                var courts = plugin.courts().all();
-                if (courts.isEmpty()) {
                     sender.sendMessage(Basketball.prefix()
-                            .append(Component.text("No courts yet. Use /bb court pos1, pos2, create <name>.",
-                                    NamedTextColor.GRAY)));
+                            .append(Component.text("No court called '" + args[2] + "'.",
+                                    NamedTextColor.RED)));
                     return;
                 }
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text(courts.size() + " court(s):", NamedTextColor.GOLD)));
-                for (Court court : courts) {
-                    boolean active = court.name().equals(plugin.courts().activeName());
-                    sender.sendMessage(Component.text("  " + court.describe() + (active ? " [active]" : ""),
-                            active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-                }
+                String name = court.name();
+                Sched.global(plugin, () -> {
+                    int hoops = plugin.hoops().removeByPrefix(name + "-");
+                    boolean removed = plugin.courts().remove(name);
+                    plugin.visuals().restart();
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            removed ? "Deleted court '" + name + "' and " + hoops
+                                    + " hoop(s). The blocks were left in the world."
+                                    : "No court called '" + name + "'.",
+                            removed ? NamedTextColor.GREEN : NamedTextColor.RED)));
+                });
             }
-            default -> sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("/bb court <pos1|pos2|create|delete|select|setspawn|list>",
-                            NamedTextColor.RED)));
+            default -> usage(sender);
         }
+    }
+
+    private void usage(CommandSender sender) {
+        sender.sendMessage(Basketball.prefix().append(Component.text(
+                "/bb court build <name> <halfcourt|fullcourt> | list | select <name> | delete <name>",
+                NamedTextColor.RED)));
     }
 
     // ------------------------------------------------------------------ match
 
-    private void join(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("Only players can join a match.", NamedTextColor.RED)));
-            return;
-        }
-        if (!player.hasPermission("basketball.use")) {
-            deny(sender);
-            return;
-        }
-        if (args.length < 2) {
-            player.sendMessage(Basketball.prefix()
-                    .append(Component.text("/bb join <red|blue>", NamedTextColor.RED)));
-            return;
-        }
-        if (plugin.matches().running()) {
-            player.sendMessage(Basketball.prefix()
-                    .append(Component.text("A match is already running. Wait for the next one.",
-                            NamedTextColor.RED)));
-            return;
-        }
-        Team team = Team.byId(args[1]);
-        if (team == null) {
-            player.sendMessage(Basketball.prefix()
-                    .append(Component.text("Team must be red or blue.", NamedTextColor.RED)));
-            return;
-        }
-        plugin.matches().join(player, team);
-        player.sendMessage(Basketball.prefix()
-                .append(Component.text("You joined ", NamedTextColor.GRAY))
-                .append(team.component())
-                .append(Component.text(" (" + plugin.matches().waitingCount() + " waiting)",
-                        NamedTextColor.GRAY)));
-    }
-
     private void leave(CommandSender sender) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("Only players can leave a match.", NamedTextColor.RED)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "Only players can leave a lobby.", NamedTextColor.RED)));
             return;
         }
         if (!plugin.matches().leave(player)) {
-            player.sendMessage(Basketball.prefix()
-                    .append(Component.text("You were not waiting for a match.", NamedTextColor.RED)));
+            player.sendMessage(Basketball.prefix().append(Component.text(
+                    "You were not waiting in the lobby.", NamedTextColor.RED)));
             return;
         }
-        player.sendMessage(Basketball.prefix()
-                .append(Component.text("You left the waiting list.", NamedTextColor.GRAY)));
+        player.sendMessage(Basketball.prefix().append(Component.text(
+                "You left the lobby.", NamedTextColor.GRAY)));
     }
 
     private void start(CommandSender sender, String[] args) {
@@ -398,15 +370,8 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (plugin.matches().running()) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("A match is already running. Use /bb stop first.",
-                            NamedTextColor.RED)));
-            return;
-        }
-        if (plugin.matches().waitingCount() == 0) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("Nobody has joined yet: players need /bb join red|blue.",
-                            NamedTextColor.RED)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "A match is already running. Use /bb stop first.", NamedTextColor.RED)));
             return;
         }
 
@@ -415,21 +380,21 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             try {
                 seconds = Integer.parseInt(args[1]);
             } catch (NumberFormatException e) {
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text("Duration must be a number of seconds.", NamedTextColor.RED)));
+                sender.sendMessage(Basketball.prefix().append(Component.text(
+                        "Duration must be a number of seconds.", NamedTextColor.RED)));
                 return;
             }
             seconds = Math.max(10, seconds);
         }
 
-        Court court = plugin.courts().active();
-        if (court == null) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("No court selected, so players stay where they are. "
-                            + "Use /bb court select <name> to fix that.", NamedTextColor.YELLOW)));
+        if (!plugin.matches().startQueued(seconds)) {
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "Could not start: players need to queue through /bb, with at least one "
+                            + "player on each team.", NamedTextColor.RED)));
+            return;
         }
-
-        plugin.matches().start(court, seconds);
+        sender.sendMessage(Basketball.prefix().append(Component.text(
+                "Starting the match now.", NamedTextColor.GREEN)));
     }
 
     private void stop(CommandSender sender) {
@@ -437,13 +402,14 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             deny(sender);
             return;
         }
-        if (!plugin.matches().running()) {
+        if (plugin.matches().current() == null) {
             sender.sendMessage(Basketball.prefix()
                     .append(Component.text("No match is running.", NamedTextColor.RED)));
             return;
         }
         plugin.matches().end();
-        sender.sendMessage(Basketball.prefix().append(Component.text("Ending the match.", NamedTextColor.GRAY)));
+        sender.sendMessage(Basketball.prefix().append(Component.text("Ending the match.",
+                NamedTextColor.GRAY)));
     }
 
     private void reset(CommandSender sender) {
@@ -453,19 +419,19 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         }
         plugin.matches().end();
         plugin.matches().clearWaiting();
-        sender.sendMessage(Basketball.prefix()
-                .append(Component.text("Match stopped and the waiting list cleared.", NamedTextColor.GREEN)));
+        sender.sendMessage(Basketball.prefix().append(Component.text(
+                "Match stopped and the lobby cleared.", NamedTextColor.GREEN)));
     }
 
     private void score(CommandSender sender) {
         Match match = plugin.matches().current();
         if (match == null) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("No match is running. " + plugin.matches().waitingCount()
-                            + " player(s) waiting.", NamedTextColor.GRAY)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    plugin.matches().queueSummary(), NamedTextColor.GRAY)));
             return;
         }
         sender.sendMessage(Basketball.prefix()
+                .append(Component.text(match.label() + " — ", NamedTextColor.AQUA))
                 .append(Component.text("Red ", NamedTextColor.RED))
                 .append(Component.text(match.score(Team.RED) + " - " + match.score(Team.BLUE),
                         NamedTextColor.WHITE))
@@ -484,29 +450,28 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         if (args.length >= 2) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target != null) {
-                sender.sendMessage(Basketball.prefix()
-                        .append(Component.text(target.getName() + " has scored "
-                                + plugin.stats().points(target.getUniqueId()) + " points.",
-                                NamedTextColor.GOLD)));
+                sender.sendMessage(Basketball.prefix().append(Component.text(
+                        target.getName() + " has scored " + plugin.stats().points(target.getUniqueId())
+                                + " points.", NamedTextColor.GOLD)));
                 return;
             }
             for (Map.Entry<String, Integer> entry : plugin.stats().top(Integer.MAX_VALUE)) {
                 if (entry.getKey().equalsIgnoreCase(args[1])) {
-                    sender.sendMessage(Basketball.prefix()
-                            .append(Component.text(entry.getKey() + " has scored " + entry.getValue()
-                                    + " points.", NamedTextColor.GOLD)));
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            entry.getKey() + " has scored " + entry.getValue() + " points.",
+                            NamedTextColor.GOLD)));
                     return;
                 }
             }
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("No statistics for '" + args[1] + "'.", NamedTextColor.RED)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "No statistics for '" + args[1] + "'.", NamedTextColor.RED)));
             return;
         }
 
         if (sender instanceof Player player) {
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("You have scored " + plugin.stats().points(player.getUniqueId())
-                            + " points.", NamedTextColor.GOLD)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "You have scored " + plugin.stats().points(player.getUniqueId()) + " points.",
+                    NamedTextColor.GOLD)));
         }
 
         var top = plugin.stats().top(5);
@@ -516,7 +481,7 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         int position = 1;
         for (Map.Entry<String, Integer> entry : top) {
             sender.sendMessage(Component.text("  " + position++ + ". " + entry.getKey()
-                    + " - " + entry.getValue(), NamedTextColor.YELLOW));
+                    + " — " + entry.getValue(), NamedTextColor.YELLOW));
         }
     }
 
@@ -529,58 +494,56 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         }
         Sched.global(plugin, () -> {
             plugin.reloadAll();
-            sender.sendMessage(Basketball.prefix()
-                    .append(Component.text("Configuration, hoops and courts reloaded.",
-                            NamedTextColor.GREEN)));
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "Configuration, hoops and courts reloaded.", NamedTextColor.GREEN)));
         });
     }
 
     private void help(CommandSender sender) {
-        sender.sendMessage(Component.text("Basketball commands", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("  /bb ball [player] — get a basketball", NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb join <red|blue> | /bb leave — queue for a match",
+        sender.sendMessage(Component.text("Basketball", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("  /bb — open the menu (play, shootaround, stats, guide)",
                 NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb score | /bb stats [player] — scores and statistics",
+        sender.sendMessage(Component.text("  /bb shootaround — jump to a halfcourt with a ball",
                 NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb ball [player] — hand out a basketball",
+                NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb leave — leave the lobby", NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb score — score and time left", NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb stats [player] — lifetime points and top five",
+                NamedTextColor.YELLOW));
+
         if (sender.hasPermission("basketball.admin")) {
-            sender.sendMessage(Component.text("  /bb hoop create <name> | remove <name> | list",
+            sender.sendMessage(Component.text("Staff:", NamedTextColor.LIGHT_PURPLE));
+            sender.sendMessage(Component.text("  /bb court build <name> <halfcourt|fullcourt> — "
+                    + "build a real court at your feet", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("  /bb court list | select <name> | delete <name>",
                     NamedTextColor.YELLOW));
-            sender.sendMessage(Component.text("  /bb court pos1 | pos2 | create <name> | delete <name> | "
-                    + "select <name> | setspawn <name> <red|blue> | list", NamedTextColor.YELLOW));
             sender.sendMessage(Component.text("  /bb start [seconds] | /bb stop | /bb reset",
+                    NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("  /bb hoop create <name> (advanced manual hoop)",
                     NamedTextColor.YELLOW));
             sender.sendMessage(Component.text("  /bb reload", NamedTextColor.YELLOW));
         }
     }
 
     private void deny(CommandSender sender) {
-        sender.sendMessage(Component.text("You do not have permission to do that.", NamedTextColor.RED));
-    }
-
-    private static String shortLocation(Location location) {
-        return String.format(Locale.ROOT, "%.1f, %.1f, %.1f", location.getX(), location.getY(), location.getZ());
+        sender.sendMessage(Component.text("You do not have permission to do that.",
+                NamedTextColor.RED));
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> suggestions = new ArrayList<>();
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
 
         if (args.length == 1) {
-            String prefix = args[0].toLowerCase(Locale.ROOT);
             for (String subcommand : SUBCOMMANDS) {
                 if (subcommand.startsWith(prefix)) suggestions.add(subcommand);
             }
             return suggestions;
         }
 
-        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
-
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "join" -> {
-                for (Team team : Team.values()) {
-                    if (team.id().startsWith(prefix)) suggestions.add(team.id());
-                }
-            }
             case "ball", "stats" -> {
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     if (player.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
@@ -601,19 +564,23 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             }
             case "court" -> {
                 if (args.length == 2) {
-                    for (String option : List.of("pos1", "pos2", "create", "delete", "select", "setspawn", "list")) {
+                    for (String option : List.of("build", "list", "select", "delete")) {
                         if (option.startsWith(prefix)) suggestions.add(option);
                     }
-                } else if (args.length == 3) {
+                } else if (args.length == 3 && args[1].equalsIgnoreCase("build")) {
+                    suggestions.add("new-court");
+                } else if (args.length == 4 && args[1].equalsIgnoreCase("build")) {
+                    for (CourtType type : CourtType.values()) {
+                        if (type.id().startsWith(prefix)) suggestions.add(type.id());
+                    }
+                } else if (args.length == 3
+                        && (args[1].equalsIgnoreCase("select") || args[1].equalsIgnoreCase("delete"))) {
                     for (Court court : plugin.courts().all()) {
                         if (court.name().startsWith(prefix)) suggestions.add(court.name());
                     }
-                } else if (args.length == 4 && args[1].equalsIgnoreCase("setspawn")) {
-                    for (Team team : Team.values()) {
-                        if (team.id().startsWith(prefix)) suggestions.add(team.id());
-                    }
                 }
             }
+            case "start" -> suggestions.add("300");
             default -> {
             }
         }

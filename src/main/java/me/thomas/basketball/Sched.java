@@ -13,7 +13,7 @@ import org.bukkit.plugin.Plugin;
  * these instead. The important part is choosing the right one:
  * <ul>
  *   <li>{@link #global} — cross-world state: match results, broadcasts, config reloads.</li>
- *   <li>{@link #region} — a point in a world: particles at a hoop.</li>
+ *   <li>{@link #region} — a point in a world: building a court or particles at a hoop.</li>
  *   <li>{@link #onEntity} / {@link #repeatOnEntity} — anything owned by an entity.</li>
  * </ul>
  */
@@ -43,6 +43,12 @@ public final class Sched {
     public static ScheduledTask repeatGlobal(Plugin plugin, Runnable action,
                                              long delayTicks, long periodTicks) {
         return Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> action.run(),
+                delayTicks, periodTicks);
+    }
+
+    public static ScheduledTask repeatRegion(Plugin plugin, Location location, Runnable action,
+                                             long delayTicks, long periodTicks) {
+        return Bukkit.getRegionScheduler().runAtFixedRate(plugin, location, task -> action.run(),
                 delayTicks, periodTicks);
     }
 
