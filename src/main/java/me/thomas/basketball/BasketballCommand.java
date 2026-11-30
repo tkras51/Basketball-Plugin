@@ -6,6 +6,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -260,20 +261,50 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
 
         switch (args[1].toLowerCase(Locale.ROOT)) {
             case "build" -> {
-                if (!(sender instanceof Player player)) {
-                    sender.sendMessage(Basketball.prefix().append(Component.text(
-                            "Only a player can build a court.", NamedTextColor.RED)));
-                    return;
-                }
                 if (args.length < 4) {
-                    player.sendMessage(Basketball.prefix().append(Component.text(
-                            "/bb court build <name> <halfcourt|fullcourt>", NamedTextColor.RED)));
+                    usage(sender);
                     return;
                 }
                 CourtType type = CourtType.byId(args[3]);
                 if (type == null) {
-                    player.sendMessage(Basketball.prefix().append(Component.text(
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
                             "Court type must be 'halfcourt' or 'fullcourt'.", NamedTextColor.RED)));
+                    return;
+                }
+
+                // /bb court build <name> <type> <world> <x> <y> <z> [facing] — console or exact spot.
+                if (args.length >= 8) {
+                    World world = Bukkit.getWorld(args[4]);
+                    if (world == null) {
+                        sender.sendMessage(Basketball.prefix().append(Component.text(
+                                "No world called '" + args[4] + "'.", NamedTextColor.RED)));
+                        return;
+                    }
+                    int x;
+                    int y;
+                    int z;
+                    try {
+                        x = Integer.parseInt(args[5]);
+                        y = Integer.parseInt(args[6]);
+                        z = Integer.parseInt(args[7]);
+                    } catch (NumberFormatException e) {
+                        sender.sendMessage(Basketball.prefix().append(Component.text(
+                                "x, y and z must be whole numbers.", NamedTextColor.RED)));
+                        return;
+                    }
+                    String facing = args.length >= 9 ? args[8] : "south";
+                    if (!CourtBuilder.buildAt(plugin, sender, args[2], type, world, x, y, z, facing)) {
+                        sender.sendMessage(Basketball.prefix().append(Component.text(
+                                "Facing must be north, south, east or west.", NamedTextColor.RED)));
+                    }
+                    return;
+                }
+
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Basketball.prefix().append(Component.text(
+                            "Console builds with coordinates: /bb court build <name> <type> "
+                                    + "<world> <x> <y> <z> [north|south|east|west]",
+                            NamedTextColor.RED)));
                     return;
                 }
                 CourtBuilder.buildAtPlayer(plugin, player, args[2], type);
@@ -343,8 +374,12 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
 
     private void usage(CommandSender sender) {
         sender.sendMessage(Basketball.prefix().append(Component.text(
-                "/bb court build <name> <halfcourt|fullcourt> | list | select <name> | delete <name>",
-                NamedTextColor.RED)));
+                "/bb court build <name> <halfcourt|fullcourt>", NamedTextColor.RED)));
+        sender.sendMessage(Basketball.prefix().append(Component.text(
+                "/bb court build <name> <type> <world> <x> <y> <z> [facing]  — exact spot or console",
+                NamedTextColor.GRAY)));
+        sender.sendMessage(Basketball.prefix().append(Component.text(
+                "/bb court list | select <name> | delete <name>", NamedTextColor.RED)));
     }
 
     // ------------------------------------------------------------------ match
@@ -572,6 +607,16 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
                 } else if (args.length == 4 && args[1].equalsIgnoreCase("build")) {
                     for (CourtType type : CourtType.values()) {
                         if (type.id().startsWith(prefix)) suggestions.add(type.id());
+                    }
+                } else if (args.length == 5 && args[1].equalsIgnoreCase("build")) {
+                    for (World world : Bukkit.getWorlds()) {
+                        if (world.getName().toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                            suggestions.add(world.getName());
+                        }
+                    }
+                } else if (args.length == 9 && args[1].equalsIgnoreCase("build")) {
+                    for (String facing : List.of("north", "south", "east", "west")) {
+                        if (facing.startsWith(prefix)) suggestions.add(facing);
                     }
                 } else if (args.length == 3
                         && (args[1].equalsIgnoreCase("select") || args[1].equalsIgnoreCase("delete"))) {

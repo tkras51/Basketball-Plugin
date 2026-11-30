@@ -190,7 +190,7 @@ public final class BallManager {
                         three ? 1.55f : 1.2f);
                 centre.getWorld().playSound(centre, Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 1.7f);
             }
-        }, 0L, 1L);
+        }, 1L, 1L);
     }
 
     /** Runs on the ball's region thread when it hits anything. */

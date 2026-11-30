@@ -9,8 +9,11 @@ player's scheduler, and court block changes run on the court's region thread.
 ## What it does
 
 - **Builds a real court with one command.** `/bb court build <name> halfcourt|fullcourt` lays a
-  wooden floor, painted boundary/key/three-point lines, backboards, poles, two team spawns and the
-  scoring hoops. You stand at the centre and face the direction the court should run.
+  wooden floor with painted sidelines, baselines, key, free-throw circles, centre circle and
+  three-point arcs, clears the space above it, raises a pole and a 3×2 backboard at each end, adds
+  two team spawns and **creates the scoring hoop with the court** — the hoops are registered in the
+  same build, so a court can never appear without them. You stand at the centre and face the
+  direction the court should run.
 - **Two court types.** A 15×15 shootaround halfcourt with one hoop, and a 15×29 full court with a
   hoop at each end.
 - **NBA 2K-style shot meter.** Right-click to start the meter, right-click again in the green
@@ -27,7 +30,7 @@ player's scheduler, and court block changes run on the court's region thread.
 
 ## Install
 
-1. Drop `Basketball-1.1.jar` into `plugins/` on your Folia server.
+1. Drop `Basketball-1.2.jar` into `plugins/` on your Folia server.
 2. Start the server. `config.yml` is created automatically.
 3. Open the menu with `/bb`.
 
@@ -45,9 +48,31 @@ or, for a full court:
 /bb court build maincourt fullcourt
 ```
 
-The build replaces the floor under you, clears **10 blocks of headroom**, adds the backboard, pole,
-hoops and spawns, registers the court and makes it the active court. The direction you face is
-snapped to the nearest cardinal direction.
+The build replaces the floor under you, clears **12 blocks of headroom**, paints the court, adds the
+poles, backboards, hoops and spawns, registers the court with its hoops and makes it the active
+court. The direction you face is snapped to the nearest cardinal direction, and the hoop end is the
+way you are looking. If you build in mid-air the floor gets a stone foundation under it.
+
+From the console, or to build at an exact spot, pass a world and block coordinates (`y` is the
+floor block, so players stand at `y + 1`):
+
+```
+/bb court build downtown halfcourt world 120 64 -340 north
+```
+
+### What the builder puts down
+
+| Part | Blocks |
+|---|---|
+| Floor | Oak planks, 15 wide, 15 or 29 long |
+| Lines | White concrete sidelines, baselines, half-court line and centre circle |
+| Key | Light blue paint inside a white outline, 6 × 5 at each hoop end |
+| Free-throw circle | White concrete arc on the court side of the key |
+| Three-point line | White concrete arc 6.5 blocks from the hoop, with straight lines to the baseline |
+| Backboard | 3 × 2 white concrete with a black target square, on the baseline |
+| Pole | Gray concrete from the floor to the backboard |
+| Hoop | Registered rim three blocks above the floor, drawn with the orange rim/net particles, left as air so the ball can fall through |
+| Spawns | Red and blue team spawns inside the court, facing the hoop |
 
 Then players just run `/bb`, choose Play a Game, choose the court type, choose a team size and pick
 a colour. Both teams fill, and the match starts.
@@ -123,6 +148,7 @@ Run `/bb` (or `/bb menu`, `/bb play`) to open the main menu.
 | `/bb score` | — | Current score, time left, or lobby status |
 | `/bb stats [player]` | `basketball.stats` | Lifetime points and top five |
 | `/bb court build <name> <halfcourt\|fullcourt>` | `basketball.admin` | Build and register a real court at your feet |
+| `/bb court build <name> <type> <world> <x> <y> <z> [facing]` | `basketball.admin` | Build at an exact spot, or from the console |
 | `/bb court list` | `basketball.admin` | List courts, types, modes and the active court |
 | `/bb court select <name>` | `basketball.admin` | Make a court the active court |
 | `/bb court delete <name>` | `basketball.admin` | Remove a court and its hoops (blocks stay) |
@@ -168,6 +194,9 @@ animation on the hoop's own region thread and updates the scoreboard, stats and 
 - Rebuilding a court with an existing name is refused. Delete it first, or pick another name.
 - Deleting a court removes its `rim-1`/`rim-2` hoops. The floor and backboards are left alone, so
   you can rebuild over the same spot.
+- Rebuilding is refused while a court of that name exists. Every build creates its hoops from
+  scratch and drops any old `name-rim-*` hoops first, so a court and its hoops are always saved
+  together.
 
 ## Folia threading notes
 
@@ -189,5 +218,5 @@ least 15 blocks away from a region border (regions are 256 blocks wide by defaul
 mvn package
 ```
 
-Java 25 and Maven are required. The jar lands in `target/Basketball-1.1.jar`.
+Java 25 and Maven are required. The jar lands in `target/Basketball-1.2.jar`.
 CI (`.github/workflows/build.yml`) builds it on every push to `main` and uploads the artifact.
