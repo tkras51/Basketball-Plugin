@@ -25,9 +25,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /** {@code /basketball} (alias {@code /bb}). */
 public final class BasketballCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> SUBCOMMANDS = List.of(
-            "menu", "play", "shootaround", "ball", "hoop", "court",
-            "leave", "start", "stop", "reset", "score", "stats", "reload");
+    /** Everything a normal player can run. */
+    private static final List<String> PLAYER_COMMANDS = List.of(
+            "menu", "play", "shootaround", "leave", "score", "stats", "pack", "help");
+
+    /** Staff-only commands: never listed or suggested to anyone without the permission. */
+    private static final List<String> STAFF_COMMANDS = List.of(
+            "admin", "ball", "hoop", "court", "start", "stop", "reset", "reload");
 
     private final Basketball plugin;
 
@@ -62,6 +66,8 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
             case "reset" -> reset(sender);
             case "score" -> score(sender);
             case "stats" -> stats(sender, args);
+            case "pack", "resourcepack", "resource" -> pack(sender);
+            case "admin", "staff" -> admin(sender);
             case "reload" -> reload(sender);
             default -> sender.sendMessage(Basketball.prefix()
                     .append(Component.text("Unknown subcommand '" + args[0] + "'. Try /bb help",
@@ -534,28 +540,68 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         });
     }
 
+    /** The resource pack that turns the ball from a magma cube into a basketball. */
+    private void pack(CommandSender sender) {
+        String url = plugin.resourcePacks() == null
+                ? Basketball.RESOURCE_PACK_URL : plugin.resourcePacks().url();
+
+        sender.sendMessage(Component.text("Basketball resource pack", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("  Download it from GitHub and drop it in ",
+                NamedTextColor.GRAY)
+                .append(Component.text("resourcepacks", NamedTextColor.WHITE))
+                .append(Component.text(", or click here:", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("  " + url, NamedTextColor.AQUA)
+                .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl(url))
+                .decoration(net.kyori.adventure.text.format.TextDecoration.UNDERLINED, true));
+        sender.sendMessage(Component.text("  Without it the ball is drawn as a magma cube.",
+                NamedTextColor.DARK_GRAY));
+    }
+
+    /** Opens the staff menu. */
+    private void admin(CommandSender sender) {
+        if (!sender.hasPermission("basketball.admin")) {
+            deny(sender);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Basketball.prefix().append(Component.text(
+                    "The staff menu is for players. Use /bb court and /bb hoop from console.",
+                    NamedTextColor.RED)));
+            return;
+        }
+        BasketballGui.openStaff(plugin, player);
+    }
+
     private void help(CommandSender sender) {
-        sender.sendMessage(Component.text("Basketball", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("  /bb — open the menu (play, shootaround, stats, guide)",
-                NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb shootaround — jump to a halfcourt with a ball",
-                NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb ball [player] — hand out a basketball",
+        sender.sendMessage(Component.text("Basketball commands", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("Playing", NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("  /bb — open the menu", NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb shootaround — halfcourt with a ball",
                 NamedTextColor.YELLOW));
         sender.sendMessage(Component.text("  /bb leave — leave the lobby", NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb score — score and time left", NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("  /bb stats [player] — lifetime points and top five",
+        sender.sendMessage(Component.text("  /bb score — score, clocks and possession",
                 NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb stats [player] — points and top five",
+                NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("  /bb pack — download the basketball resource pack",
+                NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("On the court: right-click to shoot, release in the "
+                + "green, sneak to pump fake.", NamedTextColor.DARK_GRAY));
+        sender.sendMessage(Component.text("Defense: right-click empty-handed near the handler "
+                + "to steal.", NamedTextColor.DARK_GRAY));
 
+        // Staff help only exists for staff.
         if (sender.hasPermission("basketball.admin")) {
-            sender.sendMessage(Component.text("Staff:", NamedTextColor.LIGHT_PURPLE));
-            sender.sendMessage(Component.text("  /bb court build <name> <halfcourt|fullcourt> — "
-                    + "build a real court at your feet", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("Staff", NamedTextColor.LIGHT_PURPLE));
+            sender.sendMessage(Component.text("  /bb admin — open the staff menu",
+                    NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("  /bb court build <name> <halfcourt|fullcourt>",
+                    NamedTextColor.YELLOW));
             sender.sendMessage(Component.text("  /bb court list | select <name> | delete <name>",
                     NamedTextColor.YELLOW));
             sender.sendMessage(Component.text("  /bb start [seconds] | /bb stop | /bb reset",
                     NamedTextColor.YELLOW));
-            sender.sendMessage(Component.text("  /bb hoop create <name> (advanced manual hoop)",
+            sender.sendMessage(Component.text("  /bb hoop create|remove|list [name]",
                     NamedTextColor.YELLOW));
             sender.sendMessage(Component.text("  /bb reload", NamedTextColor.YELLOW));
         }
@@ -572,8 +618,13 @@ public final class BasketballCommand implements CommandExecutor, TabCompleter {
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
 
         if (args.length == 1) {
-            for (String subcommand : SUBCOMMANDS) {
+            for (String subcommand : PLAYER_COMMANDS) {
                 if (subcommand.startsWith(prefix)) suggestions.add(subcommand);
+            }
+            if (sender.hasPermission("basketball.admin")) {
+                for (String subcommand : STAFF_COMMANDS) {
+                    if (subcommand.startsWith(prefix)) suggestions.add(subcommand);
+                }
             }
             return suggestions;
         }

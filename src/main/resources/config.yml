@@ -2,7 +2,8 @@
 # Everything here can be reloaded in game with /bb reload.
 
 ball:
-  # Any item material works. MAGMA_CREAM is orange and looks like a basketball.
+  # Any item material works. MAGMA_CREAM is orange and looks like a basketball,
+  # and the resource pack in this repository retextures it into a real ball.
   material: MAGMA_CREAM
   # Optional resource-pack model for the ball. custom-model-data is the classic integer way;
   # item-model is the 1.21.4+ item model key (namespace:key). Leave item-model empty and
@@ -13,6 +14,14 @@ ball:
   cooldown-ticks: 8
   # Seconds a loose ball survives on the floor before it despawns. 0 keeps it forever.
   despawn-seconds: 120
+
+resource-pack:
+  # Optional: send the basketball resource pack to players when they join.
+  # Leave empty to hand out the download link with /bb pack instead.
+  # Ready-made pack: https://github.com/tkras51/Basketball-Plugin/raw/main/Basketball-ResourcePack.zip
+  url: ''
+  # true = players must accept the pack before they can move.
+  force: false
 
 shooting:
   # How long the shot meter takes to fill, in milliseconds. Longer = easier to time.
@@ -41,7 +50,22 @@ hoop:
 match:
   # Used when a game starts automatically or /bb start is run without a duration.
   default-duration-seconds: 300
+  # Seconds a team has to get a shot away before it is a turnover.
+  shot-clock-seconds: 24
   scoreboard-title: 'Basketball'
+  # Walls the court in with invisible barrier blocks for the length of a match.
+  seal-court: true
+
+possession:
+  # One ball, one ball handler. Slows the handler slightly so the defender can
+  # actually stay in front of them and contest the shot.
+  handler-slowness: true
+
+defense:
+  # Distance at which a defender starts contesting a shot, in blocks.
+  contest-radius: 3.5
+  # Chance a reach-in steal succeeds when the defender is close enough.
+  steal-chance: 0.35
 
 # Managed automatically by the court builder. Do not edit by hand.
 hoops: []

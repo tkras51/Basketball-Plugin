@@ -27,7 +27,7 @@ import java.util.List;
 public final class BasketballGui implements InventoryHolder {
 
     public enum View {
-        MAIN, PLAY_TYPE, PLAY_SIZE, PLAY_TEAM, BUILD_TYPE, COURTS, MATCH, GUIDE, CONFIRM_DELETE
+        MAIN, PLAY_TYPE, PLAY_SIZE, PLAY_TEAM, STAFF, BUILD_TYPE, COURTS, MATCH, GUIDE, CONFIRM_DELETE
     }
 
     private static final int[] SIZE_SLOTS = {11, 13, 15};
@@ -58,56 +58,57 @@ public final class BasketballGui implements InventoryHolder {
 
     static void openMain(Basketball plugin, Player player) {
         BasketballGui gui = new BasketballGui(plugin, View.MAIN, null, 0, null);
-        Inventory inv = gui.create(27, "Basketball");
+        Inventory inv = gui.create(45, "Basketball · Menu");
         gui.fill(inv);
 
-        inv.setItem(4, item(Material.MAGMA_CREAM, "Play a Game", NamedTextColor.GOLD,
-                line("Pick halfcourt or full court,", NamedTextColor.GRAY),
-                line("then choose 1v1 through 5v5.", NamedTextColor.GRAY),
-                line("Both teams fill up and the match starts.", NamedTextColor.GREEN)));
+        inv.setItem(4, item(Material.MAGMA_CREAM, "Basketball", NamedTextColor.GOLD,
+                line(plugin.matches().queueSummary(), NamedTextColor.YELLOW),
+                line("Play a game, or shoot around on your own.", NamedTextColor.GRAY),
+                line("Score, shot clock and ball are on the sidebar.", NamedTextColor.DARK_GRAY)));
 
-        inv.setItem(11, item(Material.LIME_DYE, "Shootaround", NamedTextColor.GREEN,
-                line("Teleport to a halfcourt and get a ball.", NamedTextColor.GRAY),
+        inv.setItem(20, item(Material.LIME_DYE, "Play a Game", NamedTextColor.GREEN,
+                line("Pick a court, then a team size, then a team.", NamedTextColor.GRAY),
+                line("Both teams fill up and the match starts.", NamedTextColor.GRAY),
+                line("1v1 to 5v5, depending on the court.", NamedTextColor.DARK_GRAY)));
+
+        inv.setItem(22, item(Material.ORANGE_DYE, "Shootaround", NamedTextColor.GOLD,
+                line("Teleport to a halfcourt with a ball.", NamedTextColor.GRAY),
                 line("No clock, no teams — just you and the rim.", NamedTextColor.GRAY)));
 
-        if (plugin.matches().isWaiting(player)) {
-            inv.setItem(13, item(Material.BARRIER, "Leave the Lobby", NamedTextColor.RED,
-                    line("You are queued.", NamedTextColor.GRAY),
-                    line(plugin.matches().queueSummary(), NamedTextColor.YELLOW),
-                    line("Click to leave.", NamedTextColor.RED)));
-        } else {
-            inv.setItem(13, item(Material.PAPER, "Lobby Status", NamedTextColor.WHITE,
-                    line(plugin.matches().queueSummary(), NamedTextColor.YELLOW),
-                    line("Use Play a Game to join.", NamedTextColor.GRAY)));
-        }
-
-        inv.setItem(15, item(Material.PAPER, "My Stats", NamedTextColor.AQUA,
+        inv.setItem(24, item(Material.PAPER, "My Stats", NamedTextColor.AQUA,
                 line("Points scored: " + plugin.stats().points(player.getUniqueId()),
                         NamedTextColor.WHITE),
                 line("Click for the top five scorers.", NamedTextColor.GRAY)));
 
-        inv.setItem(22, item(Material.BOOK, "How to Play", NamedTextColor.YELLOW,
-                line("Shot meter, release timing,", NamedTextColor.GRAY),
-                line("court rules and game formats.", NamedTextColor.GRAY)));
+        if (plugin.matches().isWaiting(player)) {
+            inv.setItem(29, item(Material.BARRIER, "Leave the Lobby", NamedTextColor.RED,
+                    line("You are queued.", NamedTextColor.GRAY),
+                    line(plugin.matches().queueSummary(), NamedTextColor.YELLOW),
+                    line("Click to leave.", NamedTextColor.RED)));
+        } else {
+            inv.setItem(29, item(Material.WHITE_BANNER, "Lobby", NamedTextColor.WHITE,
+                    line(plugin.matches().queueSummary(), NamedTextColor.YELLOW),
+                    line("Click to check the queue.", NamedTextColor.GRAY)));
+        }
 
+        inv.setItem(33, item(Material.BOOK, "How to Play · Commands", NamedTextColor.YELLOW,
+                line("Shot meter, release timing, steals,", NamedTextColor.GRAY),
+                line("court rules and the command list.", NamedTextColor.GRAY)));
+
+        // Staff tools are only placed for staff: a normal player sees no trace of them.
         if (player.hasPermission("basketball.admin")) {
-            inv.setItem(19, item(Material.BRICKS, "Staff · Build a Court", NamedTextColor.LIGHT_PURPLE,
+            inv.setItem(36, item(Material.BRICKS, "Staff · Build a Court", NamedTextColor.LIGHT_PURPLE,
                     line("Builds a real court at your feet.", NamedTextColor.GRAY),
                     line("Halfcourt (1 hoop) or full court (2 hoops).", NamedTextColor.GRAY),
                     line("Clears 10 blocks of headroom.", NamedTextColor.DARK_GRAY)));
-            inv.setItem(20, item(Material.COMPARATOR, "Staff · Manage Courts", NamedTextColor.LIGHT_PURPLE,
+            inv.setItem(38, item(Material.COMPARATOR, "Staff · Manage Courts", NamedTextColor.LIGHT_PURPLE,
                     line("See every built court.", NamedTextColor.GRAY),
                     line("Select one, or shift-click to delete it.", NamedTextColor.GRAY)));
-            inv.setItem(21, item(Material.REDSTONE, "Staff · Match Control", NamedTextColor.LIGHT_PURPLE,
+            inv.setItem(40, item(Material.REDSTONE, "Staff · Match Control", NamedTextColor.LIGHT_PURPLE,
                     line("Start, stop or reset the lobby.", NamedTextColor.GRAY),
                     line("Also reloads the plugin.", NamedTextColor.GRAY)));
-            inv.setItem(23, item(Material.CLOCK, "Staff · Reload", NamedTextColor.LIGHT_PURPLE,
+            inv.setItem(42, item(Material.CLOCK, "Staff · Reload", NamedTextColor.LIGHT_PURPLE,
                     line("Reloads config.yml, hoops and courts.", NamedTextColor.GRAY)));
-        } else {
-            inv.setItem(19, item(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
-            inv.setItem(20, item(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
-            inv.setItem(21, item(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
-            inv.setItem(23, item(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
         }
 
         player.openInventory(inv);
@@ -231,6 +232,29 @@ public final class BasketballGui implements InventoryHolder {
         click(player);
     }
 
+    /** One place for every staff tool, reachable with /bb admin. */
+    static void openStaff(Basketball plugin, Player player) {
+        BasketballGui gui = new BasketballGui(plugin, View.STAFF, null, 0, null);
+        Inventory inv = gui.create(27, "Staff · Tools");
+        gui.fill(inv);
+
+        inv.setItem(10, item(Material.BRICKS, "Build a Court", NamedTextColor.LIGHT_PURPLE,
+                line("Builds a court where you stand.", NamedTextColor.GRAY),
+                line("Halfcourt or full court.", NamedTextColor.GRAY)));
+        inv.setItem(12, item(Material.COMPARATOR, "Manage Courts", NamedTextColor.LIGHT_PURPLE,
+                line("List, select and delete courts.", NamedTextColor.GRAY)));
+        inv.setItem(14, item(Material.REDSTONE, "Match Control", NamedTextColor.LIGHT_PURPLE,
+                line("Start, stop or reset a match.", NamedTextColor.GRAY)));
+        inv.setItem(16, item(Material.CLOCK, "Reload", NamedTextColor.LIGHT_PURPLE,
+                line("Reload config.yml, hoops and courts.", NamedTextColor.GRAY)));
+
+        inv.setItem(22, item(Material.ARROW, "Back", NamedTextColor.WHITE,
+                line("Return to the main menu.", NamedTextColor.GRAY)));
+
+        player.openInventory(inv);
+        click(player);
+    }
+
     static void openCourts(Basketball plugin, Player player) {
         BasketballGui gui = new BasketballGui(plugin, View.COURTS, null, 0, null);
         Inventory inv = gui.create(54, "Staff · Courts");
@@ -328,8 +352,13 @@ public final class BasketballGui implements InventoryHolder {
 
         inv.setItem(10, item(Material.MAGMA_CREAM, "Shot Controls", NamedTextColor.GOLD,
                 line("Right-click a basketball to start the meter.", NamedTextColor.GRAY),
-                line("Right-click again inside the GREEN window.", NamedTextColor.GREEN),
-                line("Sneak + right-click to pump fake.", NamedTextColor.GRAY)));
+                line("Release while the white marker is in the green.", NamedTextColor.GREEN),
+                line("Sneak (or sneak + click) to pump fake.", NamedTextColor.GRAY)));
+
+        inv.setItem(11, item(Material.SHIELD, "Defense", NamedTextColor.RED,
+                line("Only one player has the ball at a time.", NamedTextColor.GRAY),
+                line("Right-click with empty hands near them to steal.", NamedTextColor.RED),
+                line("Stand close and their shot becomes contested.", NamedTextColor.GRAY)));
 
         inv.setItem(12, item(Material.CLOCK, "Release Timing", NamedTextColor.YELLOW,
                 line("GREEN: perfect release, straight through.", NamedTextColor.GREEN),
@@ -364,15 +393,16 @@ public final class BasketballGui implements InventoryHolder {
             case COURTS -> courtsClick(player, slot, click);
             case CONFIRM_DELETE -> confirmClick(player, slot);
             case MATCH -> matchClick(player, slot);
+            case STAFF -> staffClick(player, slot);
             case GUIDE -> guideClick(player, slot);
         }
     }
 
     private void mainClick(Player player, int slot) {
         switch (slot) {
-            case 4 -> openPlayType(plugin, player);
-            case 11 -> shootaround(plugin, player);
-            case 13 -> {
+            case 20 -> openPlayType(plugin, player);
+            case 22 -> shootaround(plugin, player);
+            case 29 -> {
                 if (plugin.matches().isWaiting(player)) {
                     plugin.matches().leave(player);
                     player.closeInventory();
@@ -384,21 +414,21 @@ public final class BasketballGui implements InventoryHolder {
                             plugin.matches().queueSummary(), NamedTextColor.YELLOW)));
                 }
             }
-            case 15 -> {
+            case 24 -> {
                 player.closeInventory();
                 sendStats(player);
             }
-            case 22 -> openGuide(plugin, player);
-            case 19 -> {
+            case 33 -> openGuide(plugin, player);
+            case 36 -> {
                 if (requireAdmin(player)) openBuild(plugin, player);
             }
-            case 20 -> {
+            case 38 -> {
                 if (requireAdmin(player)) openCourts(plugin, player);
             }
-            case 21 -> {
+            case 40 -> {
                 if (requireAdmin(player)) openMatch(plugin, player);
             }
-            case 23 -> {
+            case 42 -> {
                 if (requireAdmin(player)) reload(player);
             }
             default -> {
@@ -593,6 +623,19 @@ public final class BasketballGui implements InventoryHolder {
         }
     }
 
+    private void staffClick(Player player, int slot) {
+        if (!requireAdmin(player)) return;
+        switch (slot) {
+            case 10 -> openBuild(plugin, player);
+            case 12 -> openCourts(plugin, player);
+            case 14 -> openMatch(plugin, player);
+            case 16 -> reload(player);
+            case 22 -> openMain(plugin, player);
+            default -> {
+            }
+        }
+    }
+
     private void guideClick(Player player, int slot) {
         switch (slot) {
             case 10 -> {
@@ -606,21 +649,37 @@ public final class BasketballGui implements InventoryHolder {
                 player.sendMessage(Component.text("  Sneak + right-click cancels with a pump fake.",
                         NamedTextColor.DARK_GRAY));
             }
+            case 11 -> {
+                player.closeInventory();
+                player.sendMessage(Component.text("Defense", NamedTextColor.GOLD));
+                player.sendMessage(Component.text("  One ball, one handler: only they can shoot.",
+                        NamedTextColor.GRAY));
+                player.sendMessage(Component.text("  Right-click empty-handed near them to steal.",
+                        NamedTextColor.RED));
+                player.sendMessage(Component.text("  Standing within " + plugin.settings().contestRadius()
+                        + " blocks contests the shot.", NamedTextColor.GRAY));
+            }
             case 12 -> {
                 player.closeInventory();
                 player.sendMessage(Component.text("Release timing", NamedTextColor.GOLD));
-                player.sendMessage(Component.text("  Green: perfect, aimed dead centre.",
-                        NamedTextColor.GREEN));
-                player.sendMessage(Component.text("  Yellow: slightly early or late, small miss.",
-                        NamedTextColor.YELLOW));
-                player.sendMessage(Component.text("  Red: way off, the shot sprays wide.",
+                player.sendMessage(Component.text("  The boss bar is red until the shot is good.",
                         NamedTextColor.RED));
-                player.sendMessage(Component.text("  The meter is the boss bar above your hotbar.",
+                player.sendMessage(Component.text("  Release while it is green and the white marker",
+                        NamedTextColor.GREEN));
+                player.sendMessage(Component.text("  is inside the green part of the ruler.",
+                        NamedTextColor.GREEN));
+                player.sendMessage(Component.text("  A contested shot has a smaller green window.",
                         NamedTextColor.DARK_GRAY));
             }
             case 14 -> {
                 player.closeInventory();
-                player.sendMessage(Component.text("Court rules", NamedTextColor.GOLD));
+                player.sendMessage(Component.text("Match rules", NamedTextColor.GOLD));
+                player.sendMessage(Component.text("  The court is sealed for the whole match.",
+                        NamedTextColor.GRAY));
+                player.sendMessage(Component.text("  " + plugin.settings().shotClockSeconds()
+                        + "s shot clock per possession.", NamedTextColor.GRAY));
+                player.sendMessage(Component.text("  First possession goes to a random player.",
+                        NamedTextColor.GRAY));
                 player.sendMessage(Component.text("  Halfcourt: shootaround, 1v1, 2v2, 3v3.",
                         NamedTextColor.GRAY));
                 player.sendMessage(Component.text("  Full court: 3v3, 4v4, 5v5.",

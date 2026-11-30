@@ -20,13 +20,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
- * Turns right/left clicks into shots.
+ * Turns right/left clicks into shots and steals.
  *
  * <p>Shooting never looks at what the crosshair is pointing at. Right-clicking the air, right
  * clicking a block six blocks away and right-clicking the sky all take the same path, and the
  * handler runs at {@link EventPriority#LOWEST} without {@code ignoreCancelled} so a protection or
  * region plugin cancelling an air click cannot swallow the shot. The ball is also found in either
  * hand, so holding it off-hand works too.
+ *
+ * <p>With empty hands in a match, a right-click is a reach-in steal attempt instead.
  */
 public final class BallListener implements Listener {
 
@@ -45,7 +47,17 @@ public final class BallListener implements Listener {
 
         Player player = event.getPlayer();
         EquipmentSlot hand = ballHand(player);
-        if (hand == null) return;
+
+        // Empty hands in a live match: reach in and try to take the ball.
+        if (hand == null) {
+            if (!right || event.getHand() != EquipmentSlot.HAND) return;
+            Match match = plugin.matches().matchOf(player);
+            if (match == null) return;
+            event.setCancelled(true);
+            match.trySteal(player);
+            return;
+        }
+
         // Both hands fire an event per click; only the hand holding the ball may act.
         if (event.getHand() != null && event.getHand() != hand) return;
 
@@ -124,6 +136,9 @@ public final class BallListener implements Listener {
     public void onPickup(EntityPickupItemEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         if (!plugin.ballItems().isBall(event.getItem().getItemStack())) return;
+
+        // In a match the ball changes hands, and the shot clock with it.
+        plugin.matches().onPickup(player);
 
         player.sendActionBar(Component.text(
                 "Basketball — right-click to shoot, left-click to release", NamedTextColor.GOLD));

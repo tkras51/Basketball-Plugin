@@ -51,6 +51,19 @@ public final class MatchManager {
         return match;
     }
 
+    /** The running match a player is part of, or null. */
+    Match matchOf(Player player) {
+        Match current = match;
+        if (current == null || player == null) return null;
+        return current.inMatch(player) ? current : null;
+    }
+
+    /** A player picked a loose ball up; the running match takes ownership of it. */
+    void onPickup(Player player) {
+        Match current = match;
+        if (current != null) current.onPickup(player);
+    }
+
     int waitingCount() {
         return waiting.size();
     }
@@ -252,7 +265,11 @@ public final class MatchManager {
         Sched.global(plugin, () -> {
             Match current = match;
             Team team = current == null ? null : current.teamOf(shooterId);
-            if (current != null && team != null) current.addScore(team, points);
+            if (current != null && team != null) {
+                current.addScore(team, points);
+                // A make hands the ball to the other team, like a real check ball.
+                current.onScore(team);
+            }
 
             plugin.stats().add(shooterId, shooterName, points);
 

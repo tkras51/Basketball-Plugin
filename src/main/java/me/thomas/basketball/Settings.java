@@ -27,7 +27,14 @@ public record Settings(
         double shotArc,
         boolean shotTrail,
         int ballCustomModelData,
-        String ballItemModel
+        String ballItemModel,
+        int shotClockSeconds,
+        double contestRadius,
+        double stealChance,
+        boolean handlerSlowness,
+        boolean sealCourt,
+        String resourcePackUrl,
+        boolean resourcePackForce
 ) {
 
     static Settings read(FileConfiguration config) {
@@ -54,7 +61,14 @@ public record Settings(
                 clamp(config.getDouble("shooting.arc", 1.0), 0.6, 1.8),
                 config.getBoolean("shooting.trail", true),
                 Math.max(0, config.getInt("ball.custom-model-data", 0)),
-                config.getString("ball.item-model", "")
+                config.getString("ball.item-model", ""),
+                Math.max(5, Math.min(60, config.getInt("match.shot-clock-seconds", 24))),
+                clamp(config.getDouble("defense.contest-radius", 3.5), 1.0, 8.0),
+                clamp(config.getDouble("defense.steal-chance", 0.35), 0.0, 1.0),
+                config.getBoolean("possession.handler-slowness", true),
+                config.getBoolean("match.seal-court", true),
+                config.getString("resource-pack.url", ""),
+                config.getBoolean("resource-pack.force", true)
         );
     }
 

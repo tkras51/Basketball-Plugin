@@ -24,6 +24,10 @@ import java.util.concurrent.TimeUnit;
  */
 public final class Basketball extends JavaPlugin {
 
+    /** Where the ready-made basketball resource pack lives, if the server has not hosted its own. */
+    public static final String RESOURCE_PACK_URL =
+            "https://github.com/tkras51/Basketball-Plugin/raw/main/Basketball-ResourcePack.zip";
+
     private volatile Settings settings;
     private BallItems ballItems;
     private HoopManager hoops;
@@ -34,6 +38,7 @@ public final class Basketball extends JavaPlugin {
     private ShotManager shots;
     private Animations animations;
     private HoopVisuals visuals;
+    private ResourcePacks resourcePacks;
 
     @Override
     public void onEnable() {
@@ -49,13 +54,18 @@ public final class Basketball extends JavaPlugin {
         animations = new Animations(this);
         shots = new ShotManager(this);
         visuals = new HoopVisuals(this);
+        resourcePacks = new ResourcePacks(this);
 
         hoops.load();
         courts.load();
         stats.load();
 
+        // A crash mid-match can leave the invisible court wall behind; clear any that is left.
+        for (Court court : courts.all()) CourtLock.cleanStale(this, court);
+
         getServer().getPluginManager().registerEvents(new BallListener(this), this);
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
+        getServer().getPluginManager().registerEvents(resourcePacks, this);
         visuals.restart();
 
         PluginCommand command = getCommand("basketball");
@@ -132,6 +142,10 @@ public final class Basketball extends JavaPlugin {
 
     HoopVisuals visuals() {
         return visuals;
+    }
+
+    ResourcePacks resourcePacks() {
+        return resourcePacks;
     }
 
     static net.kyori.adventure.text.Component prefix() {

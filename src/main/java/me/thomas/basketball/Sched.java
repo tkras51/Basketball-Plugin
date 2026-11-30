@@ -40,6 +40,11 @@ public final class Sched {
                 delayTicks, periodTicks);
     }
 
+    public static ScheduledTask delayGlobal(Plugin plugin, Runnable action, long delayTicks) {
+        return Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> action.run(),
+                delayTicks);
+    }
+
     public static ScheduledTask repeatGlobal(Plugin plugin, Runnable action,
                                              long delayTicks, long periodTicks) {
         return Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> action.run(),

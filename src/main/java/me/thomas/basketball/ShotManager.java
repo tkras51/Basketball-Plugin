@@ -19,14 +19,20 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * NBA 2K-style shot timing.
  *
- * <p>Right-click a basketball to start the meter. The boss bar fills once; releasing inside the
- * green window is a green release and drops the shot straight through the rim. Releasing early or
- * late sends the ball off target by an amount that grows with the timing error.
+ * <p>The boss bar is the meter: the bar itself is red outside the window and turns green while the
+ * shot is good, and the title above it is a ruler of the same length with a white marker that drags
+ * across it. Release while the white marker is over the green part of the ruler.
+ *
+ * <p>A defender inside {@code defense.contest-radius} shrinks the green window and widens the miss,
+ * so a contested shot is genuinely harder than an open one.
  *
  * <p>The meter runs on the player's entity scheduler. Starting, ticking, releasing and hiding the
  * bar all happen on that player's thread.
  */
 public final class ShotManager {
+
+    /** Glyphs in the ruler; the marker steps across all of them. */
+    private static final int METER_SLOTS = 21;
 
     private static final Particle.DustOptions GREEN =
             new Particle.DustOptions(Color.fromRGB(80, 255, 120), 0.9f);
@@ -69,19 +75,33 @@ public final class ShotManager {
     public void click(Player player) {
         if (isMetering(player)) {
             Meter meter = meters.get(player.getUniqueId());
-            if (meter != null) finish(meter, meter.elapsedFraction(), false);
+            if (meter != null) finish(meter, meter.elapsedFraction());
             return;
         }
         start(player);
     }
 
     private void start(Player player) {
-        Settings settings = plugin.settings();
-        long duration = settings.shotMeterMillis();
+        Match match = plugin.matches().matchOf(player);
+        if (match != null) {
+            if (!match.isHandler(player)) {
+                player.sendActionBar(Component.text(
+                        "You do not have the ball — get it back first", NamedTextColor.RED));
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.7f);
+                return;
+            }
+            Court court = match.court();
+            if (court != null && !court.contains(player.getLocation())) {
+                player.sendActionBar(Component.text("Stay inside the court to shoot",
+                        NamedTextColor.RED));
+                return;
+            }
+        }
 
+        long duration = plugin.settings().shotMeterMillis();
         BossBar bar = BossBar.bossBar(
-                Component.text("SHOT METER  ·  release in the GREEN", NamedTextColor.YELLOW),
-                0f, BossBar.Color.YELLOW, BossBar.Overlay.NOTCHED_10);
+                ruler(0.0, plugin.settings().greenStart(), plugin.settings().greenEnd(), 0.0),
+                0f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
         player.showBossBar(bar);
 
         Meter meter = new Meter(player, bar, duration);
@@ -91,7 +111,8 @@ public final class ShotManager {
         plugin.animations().charge(player);
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.45f, 1.8f);
         player.sendActionBar(Component.text(
-                "Shot started — right-click or left-click in the green", NamedTextColor.GRAY));
+                "Shot started — release while the white marker is in the green",
+                NamedTextColor.GRAY));
     }
 
     private void tick(Meter meter) {
@@ -103,24 +124,50 @@ public final class ShotManager {
 
         double t = meter.elapsedFraction();
         if (t >= 1.0) {
-            finish(meter, 1.0, false);
+            finish(meter, 1.0);
             return;
         }
 
-        Settings settings = plugin.settings();
-        meter.bar.progress((float) Math.min(0.995, t));
+        double contest = contest(meter);
+        double greenStart = greenStart(contest);
+        double greenEnd = greenEnd(contest);
+        boolean green = t >= greenStart && t <= greenEnd;
 
-        if (t >= settings.greenStart() && t <= settings.greenEnd()) {
-            meter.bar.color(BossBar.Color.GREEN);
-            meter.bar.name(Component.text("SHOT METER  ·  RELEASE NOW",
-                    NamedTextColor.GREEN));
-        } else if (t < settings.greenStart()) {
-            meter.bar.color(BossBar.Color.YELLOW);
-            meter.bar.name(Component.text("SHOT METER  ·  hold…", NamedTextColor.YELLOW));
-        } else {
-            meter.bar.color(BossBar.Color.RED);
-            meter.bar.name(Component.text("SHOT METER  ·  too late", NamedTextColor.RED));
+        // The bar itself is the shot: red before and after the window, green inside it.
+        meter.bar.progress((float) Math.min(0.999, t));
+        meter.bar.color(green ? BossBar.Color.GREEN : BossBar.Color.RED);
+        meter.bar.name(ruler(t, greenStart, greenEnd, contest));
+    }
+
+    /**
+     * The ruler above the bar: dark red outside the window, green inside it, and one white marker
+     * that drags from left to right with the meter.
+     */
+    private Component ruler(double t, double greenStart, double greenEnd, double contest) {
+        int marker = (int) Math.round(t * (METER_SLOTS - 1));
+        int from = (int) Math.round(greenStart * (METER_SLOTS - 1));
+        int to = (int) Math.round(greenEnd * (METER_SLOTS - 1));
+
+        boolean inGreen = marker >= from && marker <= to;
+        Component out = Component.text(inGreen ? "RELEASE  " : "SHOT  ",
+                inGreen ? NamedTextColor.GREEN : NamedTextColor.YELLOW);
+
+        for (int i = 0; i < METER_SLOTS; i++) {
+            if (i == marker) {
+                // The white line that drags across the bar.
+                out = out.append(Component.text("|", NamedTextColor.WHITE));
+            } else if (i >= from && i <= to) {
+                out = out.append(Component.text("|", NamedTextColor.GREEN));
+            } else {
+                out = out.append(Component.text("|", NamedTextColor.DARK_RED));
+            }
         }
+
+        if (contest > 0.05) {
+            out = out.append(Component.text("  CONTESTED " + Math.round(contest * 100) + "%",
+                    NamedTextColor.RED));
+        }
+        return out;
     }
 
     /**
@@ -164,7 +211,28 @@ public final class ShotManager {
         return plugin.ballItems().isBall(player.getInventory().getItemInOffHand());
     }
 
-    private void finish(Meter meter, double t, boolean quiet) {
+    // ------------------------------------------------------------------ contest
+
+    private double contest(Meter meter) {
+        Match match = plugin.matches().matchOf(meter.player);
+        return match == null ? 0.0 : match.contest(meter.player);
+    }
+
+    /** A defender closes the window from both ends, down to a minimum of two percent. */
+    private double greenStart(double contest) {
+        double start = plugin.settings().greenStart() + contest * 0.05;
+        double end = greenEnd(contest);
+        return Math.min(start, end - 0.02);
+    }
+
+    private double greenEnd(double contest) {
+        double end = plugin.settings().greenEnd() - contest * 0.05;
+        return Math.max(end, plugin.settings().greenStart() + 0.04);
+    }
+
+    // ------------------------------------------------------------------ release
+
+    private void finish(Meter meter, double t) {
         Player player = meter.player;
         meters.remove(player.getUniqueId());
         if (meter.task != null) meter.task.cancel();
@@ -178,20 +246,21 @@ public final class ShotManager {
             return;
         }
 
-        double greenStart = plugin.settings().greenStart();
-        double greenEnd = plugin.settings().greenEnd();
-        double slack = 0.13;
+        double contest = contest(meter);
+        double greenStart = greenStart(contest);
+        double greenEnd = greenEnd(contest);
+        double slack = 0.13 * (1.0 - 0.35 * contest);
 
         boolean perfect = t >= greenStart && t <= greenEnd;
         boolean good = t >= greenStart - slack && t <= greenEnd + slack;
 
         double missRadius;
         if (perfect) {
-            missRadius = 0.0;
+            missRadius = contest > 0.75 ? Math.random() * 0.12 : 0.0;
         } else if (good) {
-            missRadius = Math.random() * 0.28;
+            missRadius = Math.random() * 0.28 * (1.0 + contest);
         } else {
-            missRadius = 1.15 + Math.random() * 0.9;
+            missRadius = (1.15 + Math.random() * 0.9) * (1.0 + 0.45 * contest);
         }
 
         Hoop hoop = findHoop(player);
@@ -214,9 +283,17 @@ public final class ShotManager {
         boolean launched = plugin.balls().shoot(player, target);
         if (!launched) return;
 
+        Match match = plugin.matches().matchOf(player);
+        if (match != null) match.onShotReleased(player);
+
+        Component contestNote = contest > 0.05
+                ? Component.text(" (contested " + Math.round(contest * 100) + "%)", NamedTextColor.RED)
+                : Component.empty();
+
         Location handLocation = player.getEyeLocation().clone().add(0, -0.25, 0);
         if (perfect) {
-            player.sendActionBar(Component.text("GREEN RELEASE — perfect!", NamedTextColor.GREEN));
+            player.sendActionBar(Component.text("GREEN RELEASE — perfect!", NamedTextColor.GREEN)
+                    .append(contestNote));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 2f);
             player.getWorld().spawnParticle(Particle.DUST, handLocation,
                     22, 0.3, 0.3, 0.3, 0, GREEN);
@@ -224,20 +301,21 @@ public final class ShotManager {
             boolean early = t < greenStart;
             player.sendActionBar(Component.text(
                     (early ? "Slightly early" : "Slightly late") + " — good look",
-                    NamedTextColor.YELLOW));
+                    NamedTextColor.YELLOW).append(contestNote));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
             player.getWorld().spawnParticle(Particle.DUST, handLocation,
                     14, 0.25, 0.25, 0.25, 0, ORANGE);
         } else {
             boolean early = t < greenStart;
             player.sendActionBar(Component.text(
-                    "BAD RELEASE — way " + (early ? "early" : "late"), NamedTextColor.RED));
+                    "BAD RELEASE — way " + (early ? "early" : "late"), NamedTextColor.RED)
+                    .append(contestNote));
             player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.35f, 1.8f);
             player.getWorld().spawnParticle(Particle.DUST, handLocation,
                     14, 0.25, 0.25, 0.25, 0, RED);
         }
 
-        if (hoop == null && !quiet) {
+        if (hoop == null) {
             player.sendActionBar(Component.text(
                     "No hoop within range — that one was an air ball",
                     NamedTextColor.GRAY));

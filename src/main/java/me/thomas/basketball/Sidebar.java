@@ -9,76 +9,65 @@ import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
 
+import java.util.List;
+
 /**
- * One sidebar per player, created and updated only from that player's scheduler.
+ * The in-game scoreboard: score, game clock, shot clock, who has the ball and whether the shot is
+ * contested.
  *
- * <p>Sharing a single {@link Scoreboard} would mean mutating it from whichever thread last scored,
- * which is exactly the kind of cross-region write Folia rejects.
+ * <p>One sidebar per player, created and updated only from that player's scheduler. Sharing a
+ * single {@link Scoreboard} would mean mutating it from whichever thread last scored, which is
+ * exactly the kind of cross-region write Folia rejects.
  */
 final class Sidebar {
 
-    private static final String ENTRIES = "123456";
+    /** Unique, invisible entries — one per line. Nine lines is all a match needs. */
+    private static final String ENTRIES = "0123456789abcdef";
 
     private final Player player;
     private final String title;
-    private final String mode;
     private Scoreboard board;
     private Objective objective;
     private org.bukkit.scoreboard.Team[] lines;
 
-    Sidebar(Player player, String title, String mode) {
+    Sidebar(Player player, String title) {
         this.player = player;
         this.title = title;
-        this.mode = mode;
     }
 
     /** Must be called on the owning player's thread. */
-    void render(int red, int blue, int secondsLeft, boolean running) {
-        ensureBoard();
-        setLine(6, Component.empty());
-        setLine(5, Component.text(mode, NamedTextColor.AQUA));
-        setLine(4, Component.text("Red: ", NamedTextColor.RED)
-                .append(Component.text(red, NamedTextColor.WHITE)));
-        setLine(3, Component.text("Blue: ", NamedTextColor.BLUE)
-                .append(Component.text(blue, NamedTextColor.WHITE)));
-        setLine(2, Component.empty());
-        setLine(1, Component.text(running ? "Time: " : "Full time", NamedTextColor.GRAY)
-                .append(running
-                        ? Component.text(format(secondsLeft), NamedTextColor.WHITE)
-                        : Component.empty()));
+    void render(List<Component> content) {
+        ensureBoard(Math.max(1, Math.min(ENTRIES.length(), content.size())));
+        objective.displayName(Component.text(title, NamedTextColor.GOLD));
+
+        for (int i = 0; i < lines.length; i++) {
+            Component text = i < content.size() ? content.get(i) : Component.empty();
+            lines[i].prefix(text);
+        }
     }
 
-    private void ensureBoard() {
+    private void ensureBoard(int lineCount) {
         if (board != null) return;
 
         board = Bukkit.getScoreboardManager().getNewScoreboard();
-        objective = board.registerNewObjective("basketball", Criteria.DUMMY, Component.text(title));
+        objective = board.registerNewObjective("basketball", Criteria.DUMMY,
+                Component.text(title, NamedTextColor.GOLD));
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
 
-        lines = new org.bukkit.scoreboard.Team[6];
-        for (int i = 0; i < lines.length; i++) {
+        lines = new org.bukkit.scoreboard.Team[lineCount];
+        for (int i = 0; i < lineCount; i++) {
             org.bukkit.scoreboard.Team line = board.registerNewTeam("basketball_line_" + i);
-            // Entries must be unique; colour codes render as invisible text.
+            // Entries must be unique; a colour code renders as nothing on its own.
             line.addEntry("\u00A7" + ENTRIES.charAt(i));
+            objective.getScore("\u00A7" + ENTRIES.charAt(i)).setScore(lineCount - i);
             lines[i] = line;
         }
 
         player.setScoreboard(board);
     }
 
-    private void setLine(int score, Component text) {
-        org.bukkit.scoreboard.Team line = lines[lines.length - score];
-        if (line != null) line.prefix(text);
-    }
-
     /** Must be called on the owning player's thread. */
     void hide() {
         player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
-    }
-
-    private static String format(int seconds) {
-        int minutes = seconds / 60;
-        int remainder = seconds % 60;
-        return minutes + ":" + (remainder < 10 ? "0" : "") + remainder;
     }
 }
